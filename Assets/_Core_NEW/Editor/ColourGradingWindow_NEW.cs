@@ -673,6 +673,9 @@ public class ColourGradingWindow_NEW : EditorWindow
                     bool copy;
                     Material asset = AssetFor(shared, out copy);
                     if (asset == null || !AssetDatabase.GetAssetPath(asset).StartsWith("Assets/", StringComparison.Ordinal)) continue;
+                    // The dark-matter scaffold is on in edit mode, but DarkMatterToggleTest_NEW
+                    // switches it off as Play starts and it is never drawn.
+                    if (asset.name.StartsWith("DM_Scaffold", StringComparison.Ordinal)) continue;
                     if (fromEditMode)
                     {
                         if (copy) { MatEntry known; if (seen.TryGetValue(asset, out known)) known.copiesInPlay = true; else seen[asset] = new MatEntry { material = asset, copiesInPlay = true }; }
