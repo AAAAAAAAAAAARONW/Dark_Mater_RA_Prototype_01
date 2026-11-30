@@ -12,8 +12,10 @@ using UnityEngine.SceneManagement;
 ///
 /// KEPT FROM PLAY. A component changed in Play loses the change when Play stops; the colour
 /// guide used to say Copy Component before stopping, Paste Component Values after. Here,
-/// every property changed through the window during Play is read as Play stops and written
-/// back into the scene once it is in edit mode again (undoable; the scene is left unsaved).
+/// every property changed through the window during Play is remembered as it was set, and
+/// written back into the scene once it is in edit mode again (undoable; the scene is left
+/// unsaved). The value as set, not as Play left it: a light's intensity, say, is faded to
+/// nothing by WorldSwitcher_NEW when its stage is hidden, and that is not the artist's value.
 /// Only those properties: whatever scripts changed at run time stays behind.
 ///
 /// TO THE TWIN. Vizlab_Journey and PC_Journey (and Vizlab_tut and PC_Tutorial) hold the same
@@ -136,12 +138,24 @@ public static class ColourGradingEdits_NEW
             duringPlay = EditorApplication.isPlaying
         };
 
+        // In Play, the value as the artist set it, now: by the time Play stops a script may
+        // have moved it (WorldSwitcher_NEW fades the lights of a hidden stage to nothing).
+        if (edit.duringPlay)
+        {
+            SerializedProperty p = new SerializedObject(component).FindProperty(propertyPath);
+            edit.captured = p != null ? Read(p) : null;
+        }
+
         // One entry per property; a later change replaces an earlier one.
-        Data.edits.RemoveAll(e => e.scenePath == edit.scenePath && e.objectPath == edit.objectPath &&
-                                  e.componentType == edit.componentType && e.componentIndex == edit.componentIndex &&
-                                  e.propertyPath == edit.propertyPath && e.duringPlay == edit.duringPlay);
+        Data.edits.RemoveAll(e => SameProperty(e, edit) && e.duringPlay == edit.duringPlay);
         Data.edits.Add(edit);
         Save();
+    }
+
+    static bool SameProperty(Edit a, Edit b)
+    {
+        return a.scenePath == b.scenePath && a.objectPath == b.objectPath && a.componentType == b.componentType &&
+               a.componentIndex == b.componentIndex && a.propertyPath == b.propertyPath;
     }
 
     public static void Forget(Edit edit)
@@ -164,13 +178,15 @@ public static class ColourGradingEdits_NEW
         else if (change == PlayModeStateChange.EnteredEditMode) RestoreAfterPlay();
     }
 
-    /// <summary>As Play stops, while the changed components still exist: read their values.</summary>
+    /// <summary>
+    /// As Play stops: only for a property whose value could not be read when it was set (it is
+    /// normally kept then, see Record), read it now, while the component still exists.
+    /// </summary>
     static void CaptureFromPlay()
     {
         foreach (Edit e in Data.edits)
         {
-            if (!e.duringPlay) continue;
-            e.captured = null;
+            if (!e.duringPlay || (e.captured != null && e.captured.valid)) continue;
             Component c = Find(e, SceneManager.GetSceneByPath(e.scenePath));
             if (c == null) continue;
             var so = new SerializedObject(c);
@@ -203,7 +219,10 @@ public static class ColourGradingEdits_NEW
                 EditorSceneManager.MarkSceneDirty(c.gameObject.scene);
                 kept++;
 
-                // Now an edit-mode change like any other: still to go to the twin scene.
+                // Now an edit-mode change like any other, still to go to the twin scene; it
+                // replaces any earlier one of the same property.
+                Edit kept_ = e;
+                Data.edits.RemoveAll(x => x != kept_ && !x.duringPlay && SameProperty(x, kept_));
                 e.duringPlay = false;
                 e.synced = false;
                 e.captured = null;
@@ -252,7 +271,13 @@ public static class ColourGradingEdits_NEW
 
         Scene twin = SceneManager.GetSceneByPath(twinPath);
         bool opened = false;
-        if (!twin.IsValid() || !twin.isLoaded)
+        if (twin.IsValid() && twin.isLoaded)
+        {
+            // Open already: saving it would save whatever else was changed in it too.
+            if (twin.isDirty)
+                return System.IO.Path.GetFileNameWithoutExtension(twinPath) + " 已经打开，而且有没保存的修改：先保存或关掉它，再同步。";
+        }
+        else
         {
             twin = EditorSceneManager.OpenScene(twinPath, OpenSceneMode.Additive);
             opened = true;
@@ -260,6 +285,7 @@ public static class ColourGradingEdits_NEW
 
         int copied = 0;
         var missing = new List<string>();
+        var done = new List<Edit>();
         foreach (Edit e in Data.edits)
         {
             if (e.synced || e.duringPlay || e.scenePath != scenePath) continue;
@@ -281,22 +307,37 @@ public static class ColourGradingEdits_NEW
                 continue;
             }
 
-            // The twin is saved and closed straight after: no undo to keep.
+            // Opened here, it is saved and closed straight after: no undo to keep. Open already
+            // (and saved), the change can be undone there like any other.
+            if (!opened) Undo.RecordObject(to, "Copy colours from " + source.name);
             dst.CopyFromSerializedProperty(p);
             dst.ApplyModifiedPropertiesWithoutUndo();
-            e.synced = true;
+            done.Add(e);
             copied++;
         }
 
+        string twinName = System.IO.Path.GetFileNameWithoutExtension(twinPath);
+        bool saved = true;
         if (copied > 0)
         {
             EditorSceneManager.MarkSceneDirty(twin);
-            EditorSceneManager.SaveScene(twin);
+            saved = EditorSceneManager.SaveScene(twin);
         }
-        if (opened) EditorSceneManager.CloseScene(twin, true);
 
-        Data.lastReport = "已把 " + copied + " 处颜色同步到 " + System.IO.Path.GetFileNameWithoutExtension(twinPath) +
-                          " 并保存" + (missing.Count > 0 ? "；没找到：" + string.Join("、", missing.ToArray()) : "") + "。";
+        if (!saved)
+        {
+            // Keep the scene open with the colours in it, and the edits pending, so nothing is lost.
+            Data.lastReport = "没能保存 " + twinName + "（文件是不是只读或被占用？）。颜色已经写进打开着的 " + twinName +
+                              "，修好后在那里手动保存；这些修改还留在待同步的列表里。";
+            Save();
+            return Data.lastReport;
+        }
+
+        if (opened) EditorSceneManager.CloseScene(twin, true);
+        foreach (Edit e in done) e.synced = true;
+
+        Data.lastReport = "已把 " + copied + " 处颜色同步到 " + twinName + " 并保存" +
+                          (missing.Count > 0 ? "；没找到：" + string.Join("、", missing.ToArray()) : "") + "。";
         Data.edits.RemoveAll(x => x.synced);
         Save();
         return Data.lastReport;

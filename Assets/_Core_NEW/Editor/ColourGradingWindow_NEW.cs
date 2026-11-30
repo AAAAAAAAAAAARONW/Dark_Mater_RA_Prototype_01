@@ -71,6 +71,13 @@ public class ColourGradingWindow_NEW : EditorWindow
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
 
+    // Not called on a domain reload, only when the window really closes: the next opening
+    // takes a fresh 'as it was when the window opened'.
+    void OnDestroy()
+    {
+        if (_profile != null) SessionState.EraseString(SnapshotKey("Start"));
+    }
+
     void OnDisable()
     {
         EditorApplication.hierarchyChanged -= MarkStale;
@@ -87,8 +94,14 @@ public class ColourGradingWindow_NEW : EditorWindow
 
     void MarkStale() { _stale = true; }
 
+    // Anything that decides whether a control is drawn is settled at Layout and kept for the
+    // rest of the pass: a colour picker's change arrives as an ExecuteCommand event in the
+    // middle of a pass, and a control appearing then would not match the layout.
+    bool _layoutPass;
+
     void OnGUI()
     {
+        _layoutPass = Event.current.type == EventType.Layout;
         _tab = (Tab)GUILayout.Toolbar((int)_tab, TabNames, GUILayout.Height(24f));
         EditorGUILayout.Space();
 
@@ -234,9 +247,12 @@ public class ColourGradingWindow_NEW : EditorWindow
         }
         EditorGUILayout.EndHorizontal();
 
-        if (cg.tonemapper.overrideState && cg.tonemapper.value != Tonemapper.None)
+        if (_layoutPass) _tonemapWarning = cg.tonemapper.overrideState && cg.tonemapper.value != Tonemapper.None;
+        if (_tonemapWarning)
             EditorGUILayout.HelpBox("用了 Tonemapping：「颜色换算」只能给近似值，指南里的换算表也不再准。", MessageType.Warning);
     }
+
+    bool _tonemapWarning;
 
     void GradeChanged(Object owner)
     {
@@ -315,6 +331,7 @@ public class ColourGradingWindow_NEW : EditorWindow
     }
 
     FillTarget _fill;
+    bool _unreachable;
     [SerializeField] Material _fillMaterial;
     [SerializeField] int _fillPropertyIndex;
 
@@ -338,10 +355,12 @@ public class ColourGradingWindow_NEW : EditorWindow
         bool reachable;
         Color fill = ColourGradeMath_NEW.ToMaterial(_want, g, out reachable);
         fill.a = 1f;
+        if (_layoutPass) _unreachable = !reachable;
+        if (_layoutPass && _fill != null && _fill.material == null && _fill.component == null) _fill = null;
         using (new EditorGUI.DisabledScope(true))
             EditorGUILayout.ColorField(new GUIContent("材质里填"), fill, false, false, true);
         NumbersLine(fill);
-        if (!reachable) EditorGUILayout.HelpBox("这个颜色在现在的调色下够不到（太蓝或太绿）。上面是最接近的。", MessageType.Warning);
+        if (_unreachable) EditorGUILayout.HelpBox("这个颜色在现在的调色下够不到（太蓝或太绿）。上面是最接近的。", MessageType.Warning);
 
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button("复制数值")) EditorGUIUtility.systemCopyBuffer = Numbers01(fill);
@@ -402,6 +421,12 @@ public class ColourGradingWindow_NEW : EditorWindow
     void Fill(Color c)
     {
         if (_fill == null) return;
+        if (_fill.material == null && _fill.component == null)
+        {
+            ShowNotification(new GUIContent("目标已经不在了（Play 停止或换了场景）：请重新点「屏」。"));
+            _fill = null;
+            return;
+        }
         if (!_fill.hdr && c.maxColorComponent > 1f)
         {
             if (!EditorUtility.DisplayDialog("调色台", _fill.label + " 不是 HDR 颜色，填不了超过 1 的值，会被截到 1。还要填吗？", "填", "不填"))
@@ -483,7 +508,7 @@ public class ColourGradingWindow_NEW : EditorWindow
     class MatEntry
     {
         public Material material;
-        public int users;
+        public int users, activeUsers;
         public bool copiesInPlay;
         public bool open, all;
     }
@@ -518,6 +543,7 @@ public class ColourGradingWindow_NEW : EditorWindow
     {
         _cache.Clear();
         _stale = false;
+        if (_fill != null && _fill.material == null && _fill.component == null) _fill = null;
         _assetByName.Clear();
         _transitions = null;
         _photon = null;
@@ -628,6 +654,7 @@ public class ColourGradingWindow_NEW : EditorWindow
                         data.materials.Add(entry);
                     }
                     entry.users++;
+                    if (renderer.gameObject.activeInHierarchy && renderer.enabled) entry.activeUsers++;
                     entry.copiesInPlay |= copy;
                 }
             }
@@ -647,7 +674,13 @@ public class ColourGradingWindow_NEW : EditorWindow
             }
         }
 
-        data.materials.Sort((a, b) => string.Compare(a.material.name, b.material.name, StringComparison.OrdinalIgnoreCase));
+        // Materials only switched-off objects use go last: editing them shows nothing.
+        data.materials.Sort((a, b) =>
+        {
+            bool offA = a.activeUsers == 0, offB = b.activeUsers == 0;
+            if (offA != offB) return offA ? 1 : -1;
+            return string.Compare(a.material.name, b.material.name, StringComparison.OrdinalIgnoreCase);
+        });
         return data;
     }
 
@@ -735,7 +768,7 @@ public class ColourGradingWindow_NEW : EditorWindow
         string name = m.name;
         while (true)
         {
-            Material asset = AssetNamed(name);
+            Material asset = AssetNamed(name, m.shader);
             if (asset != null) return asset;
             int cut = name.LastIndexOf(" (", StringComparison.Ordinal);
             if (cut <= 0 || !name.EndsWith(")", StringComparison.Ordinal)) return null;
@@ -743,19 +776,28 @@ public class ColourGradingWindow_NEW : EditorWindow
         }
     }
 
-    Material AssetNamed(string name)
+    /// <summary>
+    /// The material asset a run-time copy was made from: same file name and same shader (a copy
+    /// keeps its shader). Two candidates left (Core_mat exists twice) is a guess: none then.
+    /// </summary>
+    Material AssetNamed(string name, Shader shader)
     {
+        string key = name + "|" + (shader != null ? shader.name : "");
         Material found;
-        if (_assetByName.TryGetValue(name, out found)) return found;
+        if (_assetByName.TryGetValue(key, out found)) return found;
         found = null;
+        int matches = 0;
         foreach (string guid in AssetDatabase.FindAssets(name + " t:Material"))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             if (System.IO.Path.GetFileNameWithoutExtension(path) != name) continue;
-            found = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (found != null) break;
+            var candidate = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (candidate == null || (shader != null && candidate.shader != shader)) continue;
+            found = candidate;
+            matches++;
         }
-        _assetByName[name] = found;
+        if (matches != 1) found = null;
+        _assetByName[key] = found;
         return found;
     }
 
@@ -811,8 +853,8 @@ public class ColourGradingWindow_NEW : EditorWindow
     {
         if (m.material == null) return;
         EditorGUILayout.BeginHorizontal();
-        m.open = EditorGUILayout.Foldout(m.open, m.material.name + "　(" + m.users + " 个物体" +
-                                          (m.copiesInPlay ? "，Play 里画的是副本" : "") + ")", true);
+        string note = m.activeUsers == 0 ? "，物体都关着：改了看不到" : m.copiesInPlay ? "，Play 里画的是副本" : "";
+        m.open = EditorGUILayout.Foldout(m.open, m.material.name + "　(" + m.users + " 个物体" + note + ")", true);
         if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40f))) EditorGUIUtility.PingObject(m.material);
         EditorGUILayout.EndHorizontal();
         if (!m.open) return;
@@ -1037,9 +1079,17 @@ public class ColourGradingWindow_NEW : EditorWindow
             SerializedProperty p = so.FindProperty(row.path);
             if (p == null) continue;
 
+            string label = row.label;
+            string tip = null;
+            if (EditorApplication.isPlaying && component is Light && row.path == "m_Intensity")
+            {
+                label += "　Play 里会被覆盖";
+                tip = "世界切换器（WorldSwitcher_NEW）切换时按 Play 开始时的亮度重设灯光。这里改的值停止后会写回场景，但 Play 里切一下层就会被覆盖。";
+            }
+
             EditorGUILayout.BeginHorizontal();
             EditorGUI.BeginChangeCheck();
-            EditorGUILayout.PropertyField(p, new GUIContent(row.label), true);
+            EditorGUILayout.PropertyField(p, new GUIContent(label, tip), true);
             bool changed = EditorGUI.EndChangeCheck();
 
             if (p.propertyType == SerializedPropertyType.Color &&
@@ -1196,8 +1246,8 @@ public class ColourGradingWindow_NEW : EditorWindow
         }
         else
         {
-            EditorGUILayout.LabelField("每个转场开始时才读这些值：Play 里改了，下一次经过这个转场才看得到。Peak 开头的是转场最强时临时加的泛光、暗角、色差（总体的泛光是 0.8）。" +
-                                       "墙上（Vizlab）暗角和色差会被关掉。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("颜色在转场进行时每一帧都读，Play 里改了在转场里马上看到。Peak 开头的三个（转场最强时临时加的泛光、暗角、色差；总体的泛光是 0.8）" +
+                                       "在转场开始时读一次，改了要等下一次经过这个转场。墙上（Vizlab）暗角和色差会被关掉。", EditorStyles.wordWrappedMiniLabel);
             var so = new SerializedObject(_transitions.component);
             SerializedProperty gates = so.FindProperty("gates");
             int count = gates != null && gates.isArray ? gates.arraySize : 0;
@@ -1245,7 +1295,15 @@ public class ColourGradingWindow_NEW : EditorWindow
         string twin = ColourGradingEdits_NEW.TwinOf(scene.path);
         if (twin == null) return;
 
-        int pending = ColourGradingEdits_NEW.PendingTwin(scene.path);
+        // The list as it stood at Layout: an edit made further up this pass (a colour picker's
+        // ExecuteCommand) shows on the next one.
+        if (_layoutPass || _footer == null)
+        {
+            _footer = new List<ColourGradingEdits_NEW.Edit>();
+            foreach (ColourGradingEdits_NEW.Edit e in ColourGradingEdits_NEW.Edits)
+                if (!e.synced && !e.duringPlay && e.scenePath == scene.path) _footer.Add(e);
+        }
+        int pending = _footer.Count;
         string twinName = System.IO.Path.GetFileNameWithoutExtension(twin);
         EditorGUILayout.LabelField("Vizlab 和 PC 两个场景要保持一样。材质、天空、Profile 是共用资源，不用同步；组件上的颜色要同步。" +
                                    "不要用 Refresh PC Scenes（会清掉 PC 场景里单独做的东西）。", EditorStyles.wordWrappedMiniLabel);
@@ -1256,9 +1314,8 @@ public class ColourGradingWindow_NEW : EditorWindow
             return;
         }
 
-        foreach (ColourGradingEdits_NEW.Edit e in new List<ColourGradingEdits_NEW.Edit>(ColourGradingEdits_NEW.Edits))
+        foreach (ColourGradingEdits_NEW.Edit e in _footer)
         {
-            if (e.synced || e.duringPlay || e.scenePath != scene.path) continue;
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("· " + e.label, EditorStyles.miniLabel);
             if (GUILayout.Button("不同步", EditorStyles.miniButton, GUILayout.Width(50f)))
@@ -1272,7 +1329,8 @@ public class ColourGradingWindow_NEW : EditorWindow
         using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
         {
             if (GUILayout.Button("把这 " + pending + " 处同步到 " + twinName + " 并保存它") &&
-                EditorUtility.DisplayDialog("调色台", "会在后台打开 " + twinName + "，把这些颜色写到同样的物体上，保存后关掉。当前场景不受影响。", "同步", "取消"))
+                EditorUtility.DisplayDialog("调色台", "会把这些颜色写到 " + twinName + " 里同样的物体上并保存它（没打开的话在后台打开，保存后关掉；" +
+                                            "已经打开且有没保存的修改就不做）。当前场景不受影响。", "同步", "取消"))
             {
                 string report = ColourGradingEdits_NEW.SyncToTwin(scene.path);
                 ShowNotification(new GUIContent(report));
@@ -1280,6 +1338,8 @@ public class ColourGradingWindow_NEW : EditorWindow
             }
         }
     }
+
+    List<ColourGradingEdits_NEW.Edit> _footer;
 
     static void Header(string text)
     {
