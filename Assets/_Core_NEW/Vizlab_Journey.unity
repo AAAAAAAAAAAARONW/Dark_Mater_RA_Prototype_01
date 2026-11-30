@@ -144885,10 +144885,10 @@ MonoBehaviour:
     unfoldFrom: 0.7
     dissolveBy: 1
     spinOldWorld: 0
-    particleCover: 1
-    particleReveal: {x: 0.15, y: 0.5}
-    particleRevealAfter: 3.5
-    particleGlowMax: 0.12
+    particleCover: 1.15
+    particleReveal: {x: 0.05, y: 0.28}
+    particleRevealAfter: 0
+    particleGlowMax: 3
     particleLightTo: {r: 0.62, g: 0.75, b: 1, a: 1}
     memberShapes: 1
     shapeScreen: {x: 0.012, y: 0.03}
@@ -144904,11 +144904,11 @@ MonoBehaviour:
     lifeWidth: 0.35
     lifeInnerFirst: 0.5
     spinOwnAxis: 1
-    emergeRate: 3.5
+    emergeRate: 1.3
     tip: 0
     starSize: 0.025
-    watch: 0.35
-    watchRelease: 3
+    watch: 0.85
+    watchRelease: 3.5
     starSpikes: 0
     orbits: 0
     endFacingStar: 1
@@ -144966,7 +144966,7 @@ MonoBehaviour:
     diveSound: {fileID: 0}
     diveSoundVolume: 0.8
     fieldOfViewScale: 1
-    targetFieldOfView: 32
+    targetFieldOfView: 0
     peakBloom: 1.5
     peakChromaticAberration: 0.1
     peakLensDistortion: 0
