@@ -21,6 +21,9 @@ Shader "Custom/DiveGlow_NEW"
         _SpikeLength ("Spike length (of the quad's half-width)", Range(0, 1)) = 1
         _SpikeAngle ("Spike angle (radians)", Float) = 0
         _SpikeTint ("Spike colour at the tips", Color) = (0.72, 0.84, 1, 1)
+        // 0 to 1: the glow clears from its middle outwards, flatter as it goes, and its core
+        // goes first — a light being flown through (LayerDive_NEW, particleBurst). 0 = whole.
+        _Open ("Open", Range(0, 1)) = 0
     }
 
     SubShader
@@ -38,7 +41,7 @@ Shader "Custom/DiveGlow_NEW"
             #include "UnityCG.cginc"
 
             fixed4 _Color;
-            float  _GlowScale, _Spikes, _SpikeLength, _SpikeAngle;
+            float  _GlowScale, _Spikes, _SpikeLength, _SpikeAngle, _Open;
             fixed4 _SpikeTint;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
@@ -64,11 +67,16 @@ Shader "Custom/DiveGlow_NEW"
             fixed4 frag(v2f i) : SV_Target
             {
                 float r = length(i.uv) * _GlowScale;
-                float halo = saturate(1.0 - r);
-                halo = halo * halo * halo;
+                float h = saturate(1.0 - r);
+                // Opening, the falloff flattens (cubed to the power 1.5), the core goes, and a
+                // hole spreads from the middle out to past the edge: what is left is the light's
+                // rim, rushing outwards. At 0 the smoothstep is 1 everywhere and this is the glow
+                // as it always was.
+                float halo = lerp(h * h * h, h * sqrt(h), _Open);
                 float core = saturate(1.0 - r * 3.0);
-                core = core * core;
-                float3 light = _Color.rgb * (halo * 0.7 + core);
+                core = core * core * (1.0 - _Open);
+                float hole = smoothstep(_Open * 1.1 - 0.6, _Open * 1.1, r);
+                float3 light = _Color.rgb * (halo * 0.7 + core) * hole;
 
                 // Outside the branch: screen-space derivatives want every pixel of the quad.
                 float px = max(fwidth(i.uv.x), 1e-4) * 1.2;
