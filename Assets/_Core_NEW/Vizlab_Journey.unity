@@ -144677,6 +144677,7 @@ MonoBehaviour:
     particleReveal: {x: 0.06, y: 0.45}
     particleRevealAfter: 0
     particleGlowMax: 3
+    particleBurst: 0
     particleLightTo: {r: 0, g: 0, b: 0, a: 0}
     memberShapes: 0
     shapeScreen: {x: 0.012, y: 0.03}
@@ -144693,6 +144694,7 @@ MonoBehaviour:
     lifeInnerFirst: 0.5
     spinOwnAxis: 0
     emergeRate: 1.2
+    rush: 0
     tip: 0
     starSize: 0.03
     watch: 0.5
@@ -144783,6 +144785,7 @@ MonoBehaviour:
     particleReveal: {x: 0.06, y: 0.45}
     particleRevealAfter: 0
     particleGlowMax: 3
+    particleBurst: 0
     particleLightTo: {r: 0, g: 0, b: 0, a: 0}
     memberShapes: 0
     shapeScreen: {x: 0.012, y: 0.03}
@@ -144799,6 +144802,7 @@ MonoBehaviour:
     lifeInnerFirst: 0.5
     spinOwnAxis: 0
     emergeRate: 2.5
+    rush: 0
     tip: 0
     starSize: 0.024
     watch: 0
@@ -144829,9 +144833,9 @@ MonoBehaviour:
     haloRadius: 60
     haloColor: {r: 1, g: 0.88, b: 0.62, a: 1}
     haloIntensity: 0.6
-    lookBackYaw: 150
-    lookBackLift: 2
-    lookBackFrame: 0.45
+    lookBackYaw: 180
+    lookBackLift: 0.5
+    lookBackFrame: 0.06
     lookBackFrom: 0.8
     lookBackUntil: 7.2
     lookBackSwing: 1.4
@@ -144886,9 +144890,10 @@ MonoBehaviour:
     dissolveBy: 1
     spinOldWorld: 0
     particleCover: 1.15
-    particleReveal: {x: 0.05, y: 0.28}
+    particleReveal: {x: 0.12, y: 0.42}
     particleRevealAfter: 0
     particleGlowMax: 3
+    particleBurst: 4
     particleLightTo: {r: 0.62, g: 0.75, b: 1, a: 1}
     memberShapes: 1
     shapeScreen: {x: 0.012, y: 0.03}
@@ -144904,7 +144909,8 @@ MonoBehaviour:
     lifeWidth: 0.35
     lifeInnerFirst: 0.5
     spinOwnAxis: 1
-    emergeRate: 1.3
+    emergeRate: 0.6
+    rush: 0.75
     tip: 0
     starSize: 0.025
     watch: 0.85
@@ -144928,7 +144934,7 @@ MonoBehaviour:
     memberSize: 0.12
     resolveZoom: 14
     memberGrowth: 0.8
-    streak: 1.5
+    streak: 4
     spread: 40
     crowdFlatten: 0.35
     memberCore: 0.8
@@ -144995,6 +145001,7 @@ MonoBehaviour:
     particleReveal: {x: 0.06, y: 0.45}
     particleRevealAfter: 0
     particleGlowMax: 3
+    particleBurst: 0
     particleLightTo: {r: 0, g: 0, b: 0, a: 0}
     memberShapes: 0
     shapeScreen: {x: 0.012, y: 0.03}
@@ -145011,6 +145018,7 @@ MonoBehaviour:
     lifeInnerFirst: 0.5
     spinOwnAxis: 0
     emergeRate: 2.5
+    rush: 0
     tip: 0
     starSize: 0.024
     watch: 0.5
@@ -145101,6 +145109,7 @@ MonoBehaviour:
     particleReveal: {x: 0.06, y: 0.45}
     particleRevealAfter: 0
     particleGlowMax: 3
+    particleBurst: 0
     particleLightTo: {r: 0, g: 0, b: 0, a: 0}
     memberShapes: 0
     shapeScreen: {x: 0.012, y: 0.03}
@@ -145117,6 +145126,7 @@ MonoBehaviour:
     lifeInnerFirst: 0.5
     spinOwnAxis: 0
     emergeRate: 2.5
+    rush: 0
     tip: 0
     starSize: 0.024
     watch: 0
@@ -322557,7 +322567,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1900000101}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.65333, y: -13.39, z: 482.16797}
+  m_LocalPosition: {x: -0.96667, y: -1.6, z: 477.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 388645245}

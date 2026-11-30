@@ -53,9 +53,11 @@ using UnityEngine.UI;
 /// falls away, reads as the light backing off (the first version did both). Everything
 /// that moves here moves from ahead to behind. The point is the centre of the cluster the
 /// world being left belongs to: the middle of that world, unless focusOverride says
-/// otherwise. At the CosmicWeb gate it is the Micro Cluster Centre object, just behind the
-/// camera and twelve below: the first galaxy lies right under that gate, and its own middle
-/// put the cluster's knot on top of the photon and its glow round the camera:
+/// otherwise. At the CosmicWeb gate it is the Micro Cluster Centre object, on the light's
+/// own line seventeen behind the gate: the first galaxy's own middle is right at that gate,
+/// and put the cluster's knot on top of the photon and its glow round the camera; twelve
+/// below the line, where it was first, the knot it all shrinks into was off to the side of
+/// the trail, and the light did not look to have come out of it:
 ///
 ///   cluster    The cluster's galaxies are there all along: dim, soft smudges spread evenly
 ///              round the world being left, the whole time the photon crosses it. They come
@@ -110,6 +112,15 @@ using UnityEngine.UI;
 /// same with the world's fade). Going in, half of them wink out over the end of the dive;
 /// continuous, the rest are left strewn through the new world, drifting out more and more
 /// slowly as the zoom that carried them lets go, and wink out over ScatterSeconds.
+///
+/// LATER: DIVING IN (Dive.rush, Dive.particleBurst; the Milky Way gate). One steady zoom into
+/// the light, the galaxy fading in where the light faded out, read as a crossfade, not as
+/// going in. Rushing, the dive speeds up the way something flown at steadily looms — its
+/// size going as one over the distance left — so the old world, the crowd and the new world
+/// all gather speed to the peak, the crowd's streaks lengthening with it and carrying on
+/// through it, and the new world brakes into place after (emergeRate below 1). Bursting,
+/// the light, as the galaxy inside it is uncovered, swells past the frame and clears from
+/// its middle outwards: the camera goes through it into the galaxy.
 ///
 /// LATER: THE WORLD LEFT BECOMES A POINT (Dive.collapse). Coming out of the quasar into the
 /// cosmic web, the quasar shrank six times and faded away while the web came in: it was gone,
@@ -351,6 +362,11 @@ public class LayerDive_NEW : MonoBehaviour
         [Tooltip("Particle: the largest the glow gets, as a share of the screen's height. 3 = no limit.")]
         [Range(0.01f, 3f)] public float particleGlowMax = 3f;
 
+        [Tooltip("Particle: as the world inside is uncovered, the glow swells past it — up to this many " +
+                 "times its size more — and clears from its middle outwards, so the camera goes through " +
+                 "the light into the world instead of the light fading off it. 0 = it fades where it is.")]
+        [Min(0f)] public float particleBurst = 0f;
+
         [Tooltip("Particle: the glow's colour as the world inside it is uncovered (a gold light with a " +
                  "blue halo, turning blue). Alpha 0 = it keeps lightColor.")]
         [ColorUsage(true, true)] public Color particleLightTo = new Color(0f, 0f, 0f, 0f);
@@ -394,10 +410,18 @@ public class LayerDive_NEW : MonoBehaviour
                  "wobbles: face on, then edge on, then back.")]
         public bool spinOwnAxis = false;
 
-        [Tooltip("Continuous: how much faster the new world grows after the peak than through the " +
-                 "dive. 2.5 is the Solar System's: held at the point, then opening in a rush. 1 is " +
-                 "one even growth from the gate to the end: something flown up to, not sprung.")]
+        [Tooltip("Continuous: how much faster the new world grows after the peak than at it. 2.5 is " +
+                 "the Solar System's: held at the point, then opening in a rush. 1 is one even growth " +
+                 "from the gate to the end: something flown up to, not sprung. Below 1, with rush, " +
+                 "it brakes after the peak.")]
         [Range(0.5f, 4f)] public float emergeRate = 2.5f;
+
+        [Tooltip("Continuous, going in: the dive speeds up as it closes in, the way something flown at " +
+                 "steadily looms — its size goes as one over the distance left — instead of magnifying " +
+                 "by the same factor every second. The old world, the crowd (its streaks lengthening " +
+                 "with the speed) and the new world all rush, fastest at the peak. 0 = steady; 0.75 = " +
+                 "four times as fast at the peak as at the gate.")]
+        [Range(0f, 0.9f)] public float rush = 0f;
 
         [Tooltip("Continuous: the new world starts tipped over by this many degrees (about the axis " +
                  "across the way the light is going) and swings level into its own place as it " +
@@ -886,6 +910,7 @@ public class LayerDive_NEW : MonoBehaviour
     static readonly int DrawId = Shader.PropertyToID("_Draw");
     static readonly int HeadId = Shader.PropertyToID("_Head");
     static readonly int GlowScaleId = Shader.PropertyToID("_GlowScale");
+    static readonly int OpenId = Shader.PropertyToID("_Open");
     static readonly int SpikesId = Shader.PropertyToID("_Spikes");
     static readonly int SpikeLengthId = Shader.PropertyToID("_SpikeLength");
     static readonly int SpikeAngleId = Shader.PropertyToID("_SpikeAngle");
@@ -1326,7 +1351,7 @@ public class LayerDive_NEW : MonoBehaviour
         bool outward = _dive.direction == Direction.Out;
         // Crossfading, nothing waits under a whiteout to be snapped back, so the dive lands
         // instead of stopping at speed.
-        float p = Crossfading ? LandingRamp(u) : SteadyRamp(u);
+        float p = Crossfading ? LandingRamp(u) : DiveRamp(u);
 
         // The old world grows around the point ahead going in, turning about its up as it does
         // for a spiral. Coming out it shrinks into its own middle, behind the photon, with the
@@ -1430,7 +1455,9 @@ public class LayerDive_NEW : MonoBehaviour
     {
         float rise = _dive.approachCrowd > 0f ? Smooth(0f, 0.2f, u) : Smooth(0.05f, 0.5f, u);
         float crowd = Mathf.Lerp(_dive.approachCrowd, _dive.diveCrowd, rise);
-        float streak = _dive.streak * Smooth(0f, 0.25f, u) * (1f - Smooth(0.85f, 1f, u));
+        // Rushing, the streaks lengthen with the speed, longest at the peak, where it is fastest,
+        // and carry on through it (TickCrowdAfter); otherwise they are gone by the peak.
+        float streak = _dive.streak * Smooth(0f, 0.25f, u) * (Rush > 0f ? Looming(u) : 1f - Smooth(0.85f, 1f, u));
         float scatter = (Continuous ? 0.5f : 1f) * Smooth(0.55f, 1f, u);
 
         // It turns as far as the old world, while opening further: its streaks slant by that
@@ -1458,12 +1485,13 @@ public class LayerDive_NEW : MonoBehaviour
             return;
         }
 
-        float rate = SteadyRate / Mathf.Max(0.1f, _dive.diveSeconds);
-        float p = SteadyRamp(1f) + rate * ScatterDrift * (1f - Mathf.Exp(-since / ScatterDrift));
+        float rate = DiveRampEndRate() / Mathf.Max(0.1f, _dive.diveSeconds);
+        float p = DiveRamp(1f) + rate * ScatterDrift * (1f - Mathf.Exp(-since / ScatterDrift));
         Quaternion turn = Quaternion.AngleAxis(_dive.spin * p, Vector3.up);
         float spin = _dive.resolveZoom > 1f ? _dive.spin * Mathf.Deg2Rad / Mathf.Log(_dive.resolveZoom) : 0f;
         float scatter = Mathf.Lerp(0.5f, 1f, Smooth(0f, ScatterSeconds, since));
-        SetCrowd(_dive, _focus, turn * _crowdAim, Mathf.Pow(_dive.resolveZoom, p), _dive.diveCrowd, 0f, spin, scatter,
+        float streak = Rush > 0f ? _dive.streak * (1f - Smooth(0f, 1.2f, since)) : 0f;
+        SetCrowd(_dive, _focus, turn * _crowdAim, Mathf.Pow(_dive.resolveZoom, p), _dive.diveCrowd, streak, spin, scatter,
                  Life(_dive.diveSeconds + since));
     }
 
@@ -1837,7 +1865,16 @@ public class LayerDive_NEW : MonoBehaviour
                 shows *= Smooth(_dive.particleRevealAfter, _dive.particleRevealAfter + 1.5f, t);
             if (worlds != null) worlds.SetGroupLook(_toId, Smooth(0f, 0.55f, shows));
             float glow = Mathf.Min(Mathf.Max(_dive.starSize, _dive.particleCover * across), Mathf.Max(_dive.starSize, _dive.particleGlowMax));
-            SetLight(_dive, star, 0f, 1f - Smooth(0.25f, 1f, shows), glow, shows);
+
+            // Bursting, the glow swells past the world as it is uncovered and clears from its
+            // middle outwards (DiveGlow_NEW's _Open): the camera goes through the light, which is
+            // past the edges of the frame and gone by the time the world is all there. Otherwise
+            // it thins where it is.
+            bool burst = _dive.particleBurst > 0f;
+            float open = burst ? shows : 0f;
+            glow *= 1f + _dive.particleBurst * open;
+            float fade = burst ? 1f - Smooth(0.35f, 0.9f, shows) : 1f - Smooth(0.25f, 1f, shows);
+            SetLight(_dive, star, 0f, fade, glow, shows, open);
             SetSpikes(0f, 0f, 0f);
             if (t >= dive) TickCrowdAfter(t - dive);
             if (_dive.endFacingStar) TickSettle(t, total);
@@ -2136,23 +2173,29 @@ public class LayerDive_NEW : MonoBehaviour
 
     /// <summary>
     /// Continuous: how the new world's growth is spread over the clock, tabulated once per
-    /// dive. A rate (in log scale) of 1 through the dive, eased in over its first second;
-    /// rising to EmergeRate over the second and a half after the peak; easing to nothing over
-    /// the last third of the emerge. So it stays at the point while the old world opens round
-    /// it, opens up itself once that world is gone, and lands. Normalised to run 0 to 1.
+    /// dive. A rate (in log scale) of 1 through the dive, eased in over its first second —
+    /// or, rushing, climbing as the rest of the dive does (DiveRamp) to 1 / (1 - rush) at the
+    /// peak; going to emergeRate times that over the second and a half after the peak; easing
+    /// to nothing over the last third of the emerge. So it stays at the point while the old
+    /// world opens round it, opens up itself once that world is gone, and lands. Normalised
+    /// to run 0 to 1.
     /// </summary>
     void BuildGrowth()
     {
         float dive = _dive.diveSeconds;
         float total = dive + _dive.peakHoldSeconds + _dive.emergeSeconds;
         float landFrom = total - _dive.emergeSeconds / 3f - 0.5f;
+        float rush = Rush;
+        float peak = 1f / (1f - rush);
         if (_growth.Length != GrowthSteps + 1) _growth = new float[GrowthSteps + 1];
 
         float previous = 0f;
         for (int i = 0; i <= GrowthSteps; i++)
         {
             float t = total * i / GrowthSteps;
-            float rate = t <= dive ? Smooth(0f, 1f, t) : 1f + (_dive.emergeRate - 1f) * Smooth(dive, dive + 1.5f, t);
+            float rate = t <= dive
+                ? Smooth(0f, 1f, t) / (1f - rush * SteadyRamp(t / dive))
+                : peak * (1f + (_dive.emergeRate - 1f) * Smooth(dive, dive + 1.5f, t));
             rate *= 1f - Smooth(landFrom, total, t);
             _growth[i] = i == 0 ? 0f : _growth[i - 1] + 0.5f * (previous + rate);
             previous = rate;
@@ -2531,7 +2574,7 @@ public class LayerDive_NEW : MonoBehaviour
     /// <param name="size">World-space diameter.</param>
     /// <param name="screenSize">Above 0, a star instead: this diameter on screen, as a fraction
     /// of the screen's height, however near or far, and <paramref name="size"/> is ignored.</param>
-    void SetLight(Dive d, Vector3 at, float size, float fade, float screenSize = 0f, float turn = 0f)
+    void SetLight(Dive d, Vector3 at, float size, float fade, float screenSize = 0f, float turn = 0f, float open = 0f)
     {
         EnsureLight();
         if (_light == null) return;
@@ -2547,6 +2590,8 @@ public class LayerDive_NEW : MonoBehaviour
         // A particle's glow can turn to another colour as the world inside it is uncovered.
         Color c = d.particleLightTo.a > 0f ? Color.Lerp(d.lightColor, d.particleLightTo, Mathf.Clamp01(turn)) : d.lightColor;
         _lightMaterial.SetColor(ColorId, new Color(c.r, c.g, c.b, intensity));
+        // Going through it: cleared from the middle out (particleBurst). Every light sets it.
+        _lightMaterial.SetFloat(OpenId, Mathf.Clamp01(open));
 
         // A star's glow takes the middle of a bigger quad, leaving room for its spikes
         // (SetSpikes); any other light is a plain glow filling its quad.
@@ -3292,6 +3337,36 @@ public class LayerDive_NEW : MonoBehaviour
 
     /// <summary>A dive in that is one zoom on one clock, with nothing hidden (CONTINUOUS on the class).</summary>
     bool Continuous => _dive != null && _dive.direction == Direction.In && _dive.continuous;
+
+    /// <summary>The row's rush (Dive.rush), where it applies: a continuous dive in. 0 otherwise.</summary>
+    float Rush => Continuous && _dive.rush > 1e-3f ? Mathf.Min(_dive.rush, 0.9f) : 0f;
+
+    /// <summary>
+    /// Going in, the dive's progress, 0 to 1 as <paramref name="u"/> runs 0 to 1: SteadyRamp, or,
+    /// rushing, the same eased start speeding up all the way to the peak — the log of one over the
+    /// distance left, for a camera flying steadily at something it has come rush of the way to by
+    /// then, scaled to end at 1.
+    /// </summary>
+    float DiveRamp(float u)
+    {
+        float steady = SteadyRamp(u);
+        float r = Rush;
+        return r > 0f ? Mathf.Log(1f - r * steady) / Mathf.Log(1f - r) : steady;
+    }
+
+    /// <summary>DiveRamp's slope at the peak, per unit of u.</summary>
+    float DiveRampEndRate()
+    {
+        float r = Rush;
+        return r > 0f ? SteadyRate * r / ((1f - r) * -Mathf.Log(1f - r)) : SteadyRate;
+    }
+
+    /// <summary>How fast the dive is going at <paramref name="u"/>, as a share of its speed at the peak: 1 unless rushing.</summary>
+    float Looming(float u)
+    {
+        float r = Rush;
+        return r > 0f ? (1f - r) / (1f - r * SteadyRamp(u)) : 1f;
+    }
 
     /// <summary>Smoothstep of x between from and to.</summary>
     static float Smooth(float from, float to, float x)
