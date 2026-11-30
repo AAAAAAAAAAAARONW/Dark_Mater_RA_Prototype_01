@@ -348,7 +348,9 @@ public class ColourGradingWindow_NEW : EditorWindow
             if (!g.exact) EditorGUILayout.HelpBox("调色里还用了：" + g.notModelled + "。下面的结果是近似值。", MessageType.Warning);
         }
         EditorGUILayout.HelpBox("只对不受光照、相加发光的材质准确（气体、星云、发光点、天空、光晕）。叠在一起的多层和泛光不在内。" +
-                                "取色器（吸管）可以直接吸 Game 视图里的颜色：那就是屏幕上真正显示的颜色。", MessageType.None);
+                                "HUD / UI 不经过调色，不用换算。取色器（吸管）可以直接吸 Game 视图里的颜色：那就是屏幕上真正显示的颜色。", MessageType.None);
+        if (g.active && Mathf.Abs(g.hue) > 1e-6f)
+            EditorGUILayout.LabelField("色相偏移打开时，极少数颜色（约 1%）会算不准或误报「够不到」。", EditorStyles.wordWrappedMiniLabel);
 
         Header("想要屏幕上显示 → 材质里填");
         _want = EditorGUILayout.ColorField(new GUIContent("想要的屏幕颜色"), _want, true, false, false);
@@ -490,7 +492,7 @@ public class ColourGradingWindow_NEW : EditorWindow
         new Stage { id = "MilkyWay", name = "银河", group = "MilkyWay", jump = 3 },
         new Stage { id = "SolarSystem", name = "太阳系", group = "SolarSystem", jump = 4, earth = -1 },
         new Stage { id = "Earth", name = "地球", group = "SolarSystem", jump = 5, earth = 1,
-                    note = "Las Campanas 山顶和望远镜是 EarthSummit_NEW / EarthEnding_NEW 在运行时搭出来的，颜色在这些组件上。" },
+                    note = "Las Campanas 山顶是 EarthSummit_NEW 在运行时搭出来的，颜色在它上面；望远镜里的光在 Magellan_NEW prefab 上（下面一起列出）。" },
     };
 
     static readonly string[] StageNames = Array.ConvertAll(Stages, s => s.name);
@@ -538,6 +540,21 @@ public class ColourGradingWindow_NEW : EditorWindow
 
     readonly Dictionary<string, StageData> _cache = new Dictionary<string, StageData>();
     bool _stale;
+
+    // Which materials each stage draws with, as found in edit mode, kept for Play: there the
+    // dark-matter toggle switches the webs' objects off and on, so what is active then says
+    // little. Serialized, so it survives the domain reload going into Play.
+    [Serializable]
+    class StageMaterials
+    {
+        public string stage;
+        public List<Material> materials = new List<Material>();
+        public List<int> users = new List<int>();
+    }
+
+    [SerializeField] List<StageMaterials> _editModeMaterials = new List<StageMaterials>();
+
+    const string MagellanPrefab = "Assets/_Core_NEW/Models/Magellan_LCO/Magellan_NEW.prefab";
 
     void ClearCaches()
     {
@@ -588,6 +605,8 @@ public class ColourGradingWindow_NEW : EditorWindow
                 if (GUILayout.Button(new GUIContent("重新套用天空", "天空在进入这一层时才写入。Play 里改了 NP，点这里马上看到（要先在这一层）。"), GUILayout.Width(110f)))
                     ReapplySky(stage);
             EditorGUILayout.EndHorizontal();
+            if (!EditorApplication.isPlaying)
+                EditorGUILayout.LabelField("天空只在 Play 里、进入这一层之后才看得到；编辑模式下画面里是天空材质的旧值。", EditorStyles.wordWrappedMiniLabel);
             DrawAssetFields(data.sky);
         }
 
@@ -598,7 +617,7 @@ public class ColourGradingWindow_NEW : EditorWindow
 
         // Components.
         Header("组件上的颜色（" + data.components.Count + "）");
-        EditorGUILayout.LabelField("星系、类星体、太阳、行星等 VFX 的颜色在场景里的组件上（运行时自己生成材质），改了实时生效。", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.LabelField("星系、类星体、太阳、行星等 VFX 的颜色在场景里的组件上（运行时自己生成材质）。大多数改了实时生效；标着「不实时」的要重新 Play 才看得到。", EditorStyles.wordWrappedMiniLabel);
         foreach (CompEntry c in data.components) DrawComponent(c);
 
         DrawSceneFooter();
@@ -633,6 +652,9 @@ public class ColourGradingWindow_NEW : EditorWindow
 
         data.sky = SkyFor(stage.id);
 
+        StageMaterials saved = _editModeMaterials.Find(x => x.stage == stage.id);
+        bool fromEditMode = EditorApplication.isPlaying && saved != null;
+
         var seen = new Dictionary<Material, MatEntry>();
         foreach (Transform r in roots)
         {
@@ -640,12 +662,24 @@ public class ColourGradingWindow_NEW : EditorWindow
             {
                 if (!InStage(stage, renderer.transform, null)) continue;
                 data.renderers.Add(renderer);
+
+                // Only what is drawn: objects switched off, renderers disabled or hidden by
+                // their look component (forceRenderingOff) draw nothing. In Play the list from
+                // edit mode is used instead (below), so here a copy only marks its asset.
+                bool drawn = renderer.enabled && !renderer.forceRenderingOff && renderer.gameObject.activeInHierarchy;
                 foreach (Material shared in renderer.sharedMaterials)
                 {
                     if (shared == null) continue;
                     bool copy;
                     Material asset = AssetFor(shared, out copy);
-                    if (asset == null) continue;
+                    if (asset == null || !AssetDatabase.GetAssetPath(asset).StartsWith("Assets/", StringComparison.Ordinal)) continue;
+                    if (fromEditMode)
+                    {
+                        if (copy) { MatEntry known; if (seen.TryGetValue(asset, out known)) known.copiesInPlay = true; else seen[asset] = new MatEntry { material = asset, copiesInPlay = true }; }
+                        continue;
+                    }
+                    if (!drawn && !EditorApplication.isPlaying) continue;
+
                     MatEntry entry;
                     if (!seen.TryGetValue(asset, out entry))
                     {
@@ -654,7 +688,7 @@ public class ColourGradingWindow_NEW : EditorWindow
                         data.materials.Add(entry);
                     }
                     entry.users++;
-                    if (renderer.gameObject.activeInHierarchy && renderer.enabled) entry.activeUsers++;
+                    if (drawn) entry.activeUsers++;
                     entry.copiesInPlay |= copy;
                 }
             }
@@ -665,13 +699,46 @@ public class ColourGradingWindow_NEW : EditorWindow
                 CompEntry entry = ComponentEntry(mb, r);
                 if (entry != null) data.components.Add(entry);
             }
+        }
 
-            foreach (Light light in r.GetComponentsInChildren<Light>(true))
+        if (fromEditMode)
+        {
+            for (int i = 0; i < saved.materials.Count; i++)
             {
-                if (!InStage(stage, light.transform, null)) continue;
-                CompEntry entry = ComponentEntry(light, r);
-                if (entry != null) data.components.Add(entry);
+                Material m = saved.materials[i];
+                if (m == null) continue;
+                MatEntry copyInfo;
+                seen.TryGetValue(m, out copyInfo);
+                data.materials.Add(new MatEntry
+                {
+                    material = m, users = saved.users[i], activeUsers = saved.users[i],
+                    copiesInPlay = copyInfo != null && copyInfo.copiesInPlay
+                });
             }
+        }
+        else if (!EditorApplication.isPlaying)
+        {
+            _editModeMaterials.RemoveAll(x => x.stage == stage.id);
+            var keep = new StageMaterials { stage = stage.id };
+            foreach (MatEntry m in data.materials) { keep.materials.Add(m.material); keep.users.Add(m.users); }
+            _editModeMaterials.Add(keep);
+        }
+
+        // The telescope's light is on a prefab the summit puts in at run time.
+        if (stage.earth == 1)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MagellanPrefab);
+            if (prefab != null)
+                foreach (MonoBehaviour mb in prefab.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (mb == null || mb.GetType().Name != "MagellanLightPath_NEW") continue;
+                    CompEntry entry = ComponentEntry(mb, prefab.transform);
+                    if (entry != null)
+                    {
+                        entry.title = "Magellan 望远镜 prefab › " + mb.GetType().Name;
+                        data.components.Add(entry);
+                    }
+                }
         }
 
         // Materials only switched-off objects use go last: editing them shows nothing.
@@ -684,7 +751,7 @@ public class ColourGradingWindow_NEW : EditorWindow
         return data;
     }
 
-    static readonly string[] EarthWords = { "earth", "campanas", "summit", "magellan", "telescope" };
+    static readonly string[] EarthWords = { "earth", "campanas", "summit", "magellan", "telescope", "darkmattermap" };
 
     /// <summary>The Earth stage shares the Solar System's group: split it by name.</summary>
     static bool InStage(Stage stage, Transform t, Component c)
@@ -996,6 +1063,23 @@ public class ColourGradingWindow_NEW : EditorWindow
 
     // ── Components ───────────────────────────────────────────────────────────
 
+    // Components that read their colours once rather than every frame, and what that means.
+    static readonly Dictionary<string, string> NotLive = new Dictionary<string, string>
+    {
+        { "AsteroidBelt_NEW", "Play 开始时读一次：改完要重新 Play。编辑模式下不画。" },
+        { "EarthSummit_NEW", "接近山顶时读一次（Beacon 除外）：改完要重新 Play 再飞到山顶。编辑模式下不画。" },
+        { "DarkMatterMap_NEW", "结尾画地图时读。它画在 HUD 上，不经过调色。" },
+        { "MagellanLightPath_NEW", "光束建好时读一次。这是 prefab 资源，两个场景共用。" },
+    };
+
+    // Drawn on the HUD, which the grade does not touch: no screen-colour conversion for these.
+    static readonly string[] HudTypes = { "DarkMatterMap_NEW", "AbsorberHighlight_NEW", "LineGraphRenderer_NEW" };
+
+    static bool OnHud(Component c)
+    {
+        return Array.IndexOf(HudTypes, c.GetType().Name) >= 0 || c.GetComponentInParent<Canvas>() != null;
+    }
+
     static readonly string[] CompKeywords = { "bright", "intens", "glow", "bloom", "vignette", "chromatic", "lensdistortion", "exposure", "saturat" };
 
     /// <summary>A component's colour rows: its Color and Gradient fields, and the floats that set brightness.</summary>
@@ -1047,8 +1131,10 @@ public class ColourGradingWindow_NEW : EditorWindow
     void DrawComponent(CompEntry c)
     {
         if (c.component == null) return;
+        string notLive;
+        NotLive.TryGetValue(c.component.GetType().Name, out notLive);
         EditorGUILayout.BeginHorizontal();
-        c.open = EditorGUILayout.Foldout(c.open, c.title + "　(" + c.rows.Count + ")", true);
+        c.open = EditorGUILayout.Foldout(c.open, c.title + "　(" + c.rows.Count + ")" + (notLive != null ? "　不实时" : ""), true);
         if (GUILayout.Button("定位", EditorStyles.miniButton, GUILayout.Width(40f)))
         {
             Selection.activeObject = c.component.gameObject;
@@ -1058,6 +1144,7 @@ public class ColourGradingWindow_NEW : EditorWindow
         if (!c.open) return;
 
         EditorGUI.indentLevel++;
+        if (notLive != null) EditorGUILayout.LabelField(notLive, EditorStyles.wordWrappedMiniLabel);
         DrawRows(c.component, c.rows, null);
         EditorGUI.indentLevel--;
     }
@@ -1072,12 +1159,15 @@ public class ColourGradingWindow_NEW : EditorWindow
             _compSO[component] = so;
         }
         so.Update();
+        HashSet<string> unused = prefix != null ? UnusedDiveFields(so, prefix) : null;
+        bool hud = OnHud(component);
 
         foreach (CompRow row in rows)
         {
             if (prefix != null && !row.path.StartsWith(prefix, StringComparison.Ordinal)) continue;
             SerializedProperty p = so.FindProperty(row.path);
             if (p == null) continue;
+            bool off = unused != null && unused.Contains(p.name);
 
             string label = row.label;
             string tip = null;
@@ -1087,12 +1177,19 @@ public class ColourGradingWindow_NEW : EditorWindow
                 tip = "世界切换器（WorldSwitcher_NEW）切换时按 Play 开始时的亮度重设灯光。这里改的值停止后会写回场景，但 Play 里切一下层就会被覆盖。";
             }
 
+            if (off)
+            {
+                label += "　本转场没用";
+                tip = "这个转场没打开用到它的功能（例如光晕半径为 0、没有星点），改了看不到。";
+            }
+
             EditorGUILayout.BeginHorizontal();
             EditorGUI.BeginChangeCheck();
-            EditorGUILayout.PropertyField(p, new GUIContent(label, tip), true);
+            using (new EditorGUI.DisabledScope(off))
+                EditorGUILayout.PropertyField(p, new GUIContent(label, tip), true);
             bool changed = EditorGUI.EndChangeCheck();
 
-            if (p.propertyType == SerializedPropertyType.Color &&
+            if (p.propertyType == SerializedPropertyType.Color && !hud && !off &&
                 GUILayout.Button(new GUIContent("屏", "按想要的屏幕颜色来填（颜色换算）"), EditorStyles.miniButton, GUILayout.Width(26f)))
             {
                 SendToConvert(new FillTarget
@@ -1110,6 +1207,34 @@ public class ColourGradingWindow_NEW : EditorWindow
                 InternalEditorUtility.RepaintAllViews();
             }
         }
+    }
+
+    /// <summary>
+    /// The fields of one dive row (LayerDive_NEW.gates[i]) that the row does not use, so they
+    /// change nothing: the halo needs a halo radius, the crowd's colours a crowd, the remnant a
+    /// collapse, the light a light.
+    /// </summary>
+    static HashSet<string> UnusedDiveFields(SerializedObject so, string prefix)
+    {
+        var off = new HashSet<string>();
+        SerializedProperty p;
+        float haloRadius = (p = so.FindProperty(prefix + "haloRadius")) != null ? p.floatValue : 1f;
+        int members = (p = so.FindProperty(prefix + "memberCount")) != null ? p.intValue : 1;
+        bool resolve = (p = so.FindProperty(prefix + "resolve")) == null || p.boolValue;
+        bool life = (p = so.FindProperty(prefix + "memberLife")) != null && p.boolValue;
+        float shapes = (p = so.FindProperty(prefix + "memberShapes")) != null ? p.floatValue : 0f;
+        float collapse = (p = so.FindProperty(prefix + "collapse")) != null ? p.floatValue : 0f;
+        float light = (p = so.FindProperty(prefix + "lightIntensity")) != null ? p.floatValue : 1f;
+        float turnTo = (p = so.FindProperty(prefix + "particleLightTo")) != null ? p.colorValue.a : 0f;
+
+        if (haloRadius <= 0f) { off.Add("haloColor"); off.Add("haloIntensity"); }
+        if (members <= 0 || !resolve) { off.Add("memberWarm"); off.Add("memberAccent"); off.Add("lifeFrom"); off.Add("lifeFromAccent"); off.Add("shapeCore"); }
+        if (!life) { off.Add("lifeFrom"); off.Add("lifeFromAccent"); }
+        if (shapes <= 0f) off.Add("shapeCore");
+        if (collapse <= 1f) off.Add("remnantColor");
+        if (light <= 0f) { off.Add("lightColor"); off.Add("particleLightTo"); }
+        if (turnTo <= 0f) off.Add("particleLightTo");
+        return off;
     }
 
     /// <summary>Whether the field behind a colour property is marked [ColorUsage(_, true)] (HDR).</summary>
@@ -1204,6 +1329,7 @@ public class ColourGradingWindow_NEW : EditorWindow
 
     CompEntry _transitions;
     List<CompEntry> _photon;
+    GameObject _player;
     readonly Dictionary<int, bool> _diveOpen = new Dictionary<int, bool>();
 
     static readonly Dictionary<string, string> DiveNames = new Dictionary<string, string>
@@ -1228,9 +1354,12 @@ public class ColourGradingWindow_NEW : EditorWindow
             if (scene.IsValid())
                 foreach (GameObject go in scene.GetRootGameObjects())
                     if (go.name == "Player") { player = go; break; }
+            // Only the trail's look: the other colour fields under the Player are debug gizmos,
+            // the HUD, or trail colours the soft beam ignores.
+            _player = player;
             if (player != null)
                 foreach (MonoBehaviour mb in player.GetComponentsInChildren<MonoBehaviour>(true))
-                    if (mb != null && IsProjectScript(mb))
+                    if (mb != null && mb.GetType().Name == "TrailLook_NEW")
                     {
                         CompEntry e = ComponentEntry(mb, player.transform);
                         if (e != null) _photon.Add(e);
@@ -1272,7 +1401,18 @@ public class ColourGradingWindow_NEW : EditorWindow
         }
 
         Header("光和轨迹（Player）");
-        if (_photon == null || _photon.Count == 0) EditorGUILayout.HelpBox("场景里没有 Player，或者它上面没有颜色参数。", MessageType.Info);
+        EditorGUILayout.LabelField("轨迹上光谱的颜色是程序按波长算的。光束的亮度、饱和度在轨迹材质 Custom_PhotonTrail 上：它嵌在场景里（两个场景各一份，要分别改），" +
+                                   "在 Player/Trail 的 Trail Renderer 里，Play 里画的是它的副本。", EditorStyles.wordWrappedMiniLabel);
+        if (_player != null)
+        {
+            Transform trail = _player.transform.Find("Trail");
+            if (trail != null && GUILayout.Button("定位 Player/Trail", GUILayout.Width(160f)))
+            {
+                Selection.activeObject = trail.gameObject;
+                EditorGUIUtility.PingObject(trail.gameObject);
+            }
+        }
+        if (_photon == null || _photon.Count == 0) EditorGUILayout.HelpBox("场景里没有 Player，或者它上面没有 TrailLook_NEW。", MessageType.Info);
         else foreach (CompEntry e in _photon) DrawComponent(e);
 
         DrawSceneFooter();
