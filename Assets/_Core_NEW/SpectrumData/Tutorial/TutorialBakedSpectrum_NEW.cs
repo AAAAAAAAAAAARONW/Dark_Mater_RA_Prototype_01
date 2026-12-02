@@ -234,13 +234,49 @@ public class TutorialBakedSpectrum_NEW : MonoBehaviour, ITutorialSpectrumSource_
     [Tooltip("Start each run with the visible band squeezed (squeezedVisibleFraction), opening once the bar is on screen.")]
     [SerializeField] bool squeezeVisibleAtStart = true;
 
-    [Tooltip("The visible band's share of the ribbon while squeezed. 0.16 puts it at 0.42 to 0.58: the middle.")]
+    // ONE AXIS (1 Dec, final). The ribbon and the bar are one ruler from start to end: an unstretched
+    // ln λ axis, 1000 Å to the data's end, the bar's own kind of axis with a little more UV so the
+    // birth tick (1216 Å) is not on the ribbon's faded edge. Visible is its true share, about a
+    // quarter, towards the IR side, on both. The narrowing and opening below are left for A/B only:
+    // the story's "narrow" moment is now the light starting WHITE and splitting into its colours as
+    // D1's line starts (TutorialTrailBands_NEW.startWhite), and D2's flash dimming UV and IR.
+    [Tooltip("One real axis for the ribbon, the same as the bar's (ln λ, 1000 Å to the data's end), from " +
+             "start to finish: no squeeze, no opening, no stretched line region. Off: the piecewise teaching axis.")]
+    [SerializeField] bool oneRealAxis = true;
+
+    // 1 Dec review: "compress the rainbow at the start so the visible band looks narrow, then expand
+    // it later". The opening picture is the light as it really is across everything it carries —
+    // X-ray to far-IR, where 400–700 nm is a sliver of a few per cent — so the visible band starts as
+    // a thin strip in the middle, UV wide on one side and IR on the other. From D3 it opens, slowly,
+    // to the teaching shares (visibleFraction): openly a magnification, like the bar's zoom.
+    // (On the ribbon's own 1000–9000 Å, the visible band's true share would be ~25% on ln λ.)
+    [Tooltip("OPTION: narrow, then open. On: the visible band starts as a thin strip (narrowStartFraction, at " +
+             "narrowStartCentre: its real place between X-ray and far-IR) and opens over expandVisible once D2's " +
+             "line is done (D3) - to the real axis with oneRealAxis on, to visibleFraction with it off. Off: the " +
+             "ribbon is on its axis from the start. Can be toggled while playing, before D3.")]
+    [SerializeField] bool startNarrow = false;
+
+    // Where 400–700 nm really sits in the quasar's light, X-ray (1 nm) to far-IR (1 mm), on a log
+    // axis (10⁻⁹ to 10⁻³ m, six decades): log10(400 nm) = −6.40 → 0.434, log10(700 nm) = −6.15 →
+    // 0.474. So 4% wide, a little to the UV side of the middle — not dead centre.
+    [Tooltip("The visible band's share of the ribbon at the start (startNarrow). 0.04: 400–700 nm out of " +
+             "X-ray (1 nm) to far-IR (1 mm) on a log axis.")]
+    [Range(0.01f, 0.3f)]
+    [SerializeField] float narrowStartFraction = 0.04f;
+
+    [Tooltip("Where the middle of the visible band sits at the start, 0 the UV edge, 1 the IR edge. 0.454: " +
+             "its real place between X-ray and far-IR on a log axis, a little to the UV side of the middle.")]
+    [Range(0.1f, 0.9f)]
+    [SerializeField] float narrowStartCentre = 0.454f;
+
+    [Tooltip("The visible band's share of the ribbon while squeezed (startNarrow off). 0.16 puts it at 0.42 to 0.58: the middle.")]
     [Range(0.05f, 0.4f)]
     [SerializeField] float squeezedVisibleFraction = 0.16f;
 
-    [Tooltip("Seconds after the bar appears (D3) before the band starts to open, and seconds it takes. The bar " +
-             "lights its visible band about 2 s in (TutorialSpectrumBands_NEW): opening across that.")]
-    [SerializeField] Vector2 expandVisible = new Vector2(1.6f, 2.4f);
+    [Tooltip("Seconds after the bar appears (D3) before the band starts to open, and seconds it takes. D3 " +
+             "starts as D2's line (\"Human eyes can only see this narrow band in the middle. The rest is " +
+             "invisible.\") ends, so 0 opens it straight after that line.")]
+    [SerializeField] Vector2 expandVisible = new Vector2(0f, 6f);
 
     [SerializeField] bool driveBands = true;
     [SerializeField] bool driveTrailColours = true;
@@ -751,18 +787,51 @@ public class TutorialBakedSpectrum_NEW : MonoBehaviour, ITutorialSpectrumSource_
     /// <summary>Fill the piecewise axis: ln λ break points and where they sit on the ribbon.</summary>
     void BuildTrailAxis()
     {
-        float s0 = farUvFraction, s1 = lineRegionFraction, s2 = uvRestFraction;
-        float s3 = Mathf.Lerp(Mathf.Min(squeezedVisibleFraction, visibleFraction), visibleFraction, _expand);
-        float sum = s0 + s1 + s2 + s3;
-        if (sum > 0.95f) { float k = 0.95f / sum; s0 *= k; s1 *= k; s2 *= k; s3 *= k; }
-
         _segLn[0] = Math.Log(1000.0);
         _segLn[1] = LnBirth - zoomLeftShare * zoomWidthLn;
         _segLn[2] = Math.Log(Mathf.Clamp(magnify ? lineRegionEndA : Mathf.Max(lineRegionEndA, lineRegionEndFullBarA), 1250f, 3990f));
         _segLn[3] = Math.Log(4000.0);
         _segLn[4] = Math.Log(7000.0);
         _segLn[5] = Math.Log(_data.LambdaMax);
+
+        if (oneRealAxis)
+        {
+            double span = _segLn[5] - _segLn[0];
+            for (int i = 0; i < 6; i++) _segT[i] = (float)((_segLn[i] - _segLn[0]) / span);
+            if (startNarrow && squeezeVisibleAtStart && _expand < 1f) NarrowFrom();
+            return;
+        }
+
+        bool narrow = startNarrow && squeezeVisibleAtStart;
+        float s0 = farUvFraction, s1 = lineRegionFraction, s2 = uvRestFraction;
+        float s3 = narrow ? visibleFraction : Mathf.Lerp(Mathf.Min(squeezedVisibleFraction, visibleFraction), visibleFraction, _expand);
+        float sum = s0 + s1 + s2 + s3;
+        if (sum > 0.95f) { float k = 0.95f / sum; s0 *= k; s1 *= k; s2 *= k; s3 *= k; }
         _segT[0] = 0f; _segT[1] = s0; _segT[2] = s0 + s1; _segT[3] = s0 + s1 + s2; _segT[4] = s0 + s1 + s2 + s3; _segT[5] = 1f;
+
+        if (narrow && _expand < 1f) NarrowFrom();
+    }
+
+    /// <summary>
+    /// The narrow start, blended into the break points already in _segT as the band opens:
+    /// the visible band a thin strip at narrowStartCentre, the UV segments keeping their
+    /// proportions to its left, IR to its right.
+    /// </summary>
+    void NarrowFrom()
+    {
+        float s0 = _segT[1], s1 = _segT[2] - _segT[1], s2 = _segT[3] - _segT[2];
+        {
+            // Before the opening: the visible band a thin strip in the middle; the UV segments
+            // keep their teaching proportions in the half to its left, IR fills the right. Each
+            // break point then slides to its teaching place as the band opens.
+            float f = Mathf.Min(narrowStartFraction, visibleFraction);
+            float uvEnd = Mathf.Clamp(narrowStartCentre - 0.5f * f, 0.05f, 0.95f - f), uvSum = Mathf.Max(1e-4f, s0 + s1 + s2);
+            float k = Mathf.Max(0f, _expand);
+            _segT[1] = Mathf.Lerp(uvEnd * s0 / uvSum, _segT[1], k);
+            _segT[2] = Mathf.Lerp(uvEnd * (s0 + s1) / uvSum, _segT[2], k);
+            _segT[3] = Mathf.Lerp(uvEnd, _segT[3], k);
+            _segT[4] = Mathf.Lerp(uvEnd + f, _segT[4], k);
+        }
     }
 
     /// <summary>Ribbon position (0 UV edge, 1 IR edge) of a wavelength.</summary>

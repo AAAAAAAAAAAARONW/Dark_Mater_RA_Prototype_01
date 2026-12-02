@@ -112,6 +112,23 @@ public class TrailLook_NEW : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float tutorialWhiteCover = 0.3f;
     static readonly int SoftWhiteId = Shader.PropertyToID("_SoftWhite");
     static readonly int SoftWhiteCoverId = Shader.PropertyToID("_SoftWhiteCover");
+    static readonly int SoftSpaceScaleId = Shader.PropertyToID("_SoftSpaceScale");
+
+    [Tooltip("Tutorial: the speed the soft beam's gas and drifts were tuned at (the journey's 2.5). At the " +
+             "tutorial's 25 they streamed past ten times faster and the trail's edges rippled; they are " +
+             "laid out this much larger, so they pass the camera at the journey's pace.")]
+    [Min(0.1f)] [SerializeField] float tutorialTextureSpeed = 2.5f;
+
+    [Tooltip("Tutorial: the moving parts of the soft beam — edges that follow the gas, the gas itself, the slow " +
+             "drifts. Off (0) by default: with the camera riding close behind a light this fast, any of them " +
+             "read as the trail wobbling. The journey keeps its own values.")]
+    [Range(0f, 1f)] [SerializeField] float tutorialWisp = 0f;
+    [Range(0f, 0.6f)] [SerializeField] float tutorialGas = 0f;
+    [Range(0f, 0.5f)] [SerializeField] float tutorialDrift = 0f;
+    static readonly int SoftWispId = Shader.PropertyToID("_SoftWisp");
+    static readonly int SoftGasId = Shader.PropertyToID("_SoftGas");
+    static readonly int SoftDriftId = Shader.PropertyToID("_SoftDrift");
+    float _speed, _spaceScale = 1f;
 
     Texture2D _fluxTex;
     Color32[] _fluxPx;
@@ -237,7 +254,10 @@ public class TrailLook_NEW : MonoBehaviour
         float step = (headPos - _lastHead).magnitude;
         _lastHead = headPos;
         _flown = Mathf.Repeat(_flown + step, flowWavelength);
-        _flown60 = Mathf.Repeat(_flown60 + step, 60f);      // the soft beam's drifts repeat every 60 units
+        // The light's speed, eased; in the tutorial the texture is laid out relative to it.
+        if (Time.deltaTime > 1e-5f) _speed = Mathf.Lerp(_speed, step / Time.deltaTime, 1f - Mathf.Exp(-Time.deltaTime / 0.5f));
+        _spaceScale = _tutorial ? Mathf.Clamp(tutorialTextureSpeed / Mathf.Max(_speed, 1e-3f), 0.05f, 1f) : 1f;
+        _flown60 = Mathf.Repeat(_flown60 + step * _spaceScale, 60f);      // the soft beam's drifts repeat every 60 units
         if (soft && _palette == null && !_tutorial) BuildPalette();   // only the phase matters; keeps the shader's sin precise
 
         // TrailFacing_NEW (earlier in LateUpdate) has gathered this frame's ribbon.
@@ -278,10 +298,14 @@ public class TrailLook_NEW : MonoBehaviour
                     mat.SetFloat(SoftFluxAmountId, 0f);
                     mat.SetFloat(SoftWhiteId, tutorialWhite);
                     mat.SetFloat(SoftWhiteCoverId, tutorialWhiteCover);
+                    mat.SetFloat(SoftWispId, tutorialWisp);
+                    mat.SetFloat(SoftGasId, tutorialGas);
+                    mat.SetFloat(SoftDriftId, tutorialDrift);
                 }
                 else mat.SetTexture(SoftPaletteId, _palette);
                 mat.SetFloat(SoftConvergeId, converge * width);
                 mat.SetFloat(SoftDistanceId, _flown60);
+                mat.SetFloat(SoftSpaceScaleId, _spaceScale);
                 mat.SetFloat(SoftDisperseId, disperse * width);
                 if (!_tutorial && UpdateFlux())
                 {

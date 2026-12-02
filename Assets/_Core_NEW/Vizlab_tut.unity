@@ -10242,7 +10242,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e43a0af7ef6329df9f08afa747fdee0a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  thickness: 1
+  thickness: 2
   lineColor: {r: 0.8575, g: 0.9525, b: 1, a: 1}
   drawHighlightLine: 0
   highlightThickness: 0.1

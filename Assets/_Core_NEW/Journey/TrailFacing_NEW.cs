@@ -99,8 +99,8 @@ public class TrailFacing_NEW : MonoBehaviour
     bool _upFlip;      // camera below the light: its up gives the other side; kept from the last clear view
 
     [Tooltip("Keep the spectrum's two sides on the same sides of the screen whichever way the camera looks: " +
-             "seen from in front, the light's left is the screen's right, and the colours swapped over. On in " +
-             "PC_Tutorial (whose camera turns right round); the journey mirrors its spectrum for this itself (AbsorberHighlight_NEW).")]
+             "seen from in front, the light's left is the screen's right, and the colours swapped over. Off everywhere " +
+             "now, PC_Tutorial included: the flip is sudden, and looking back reads more naturally as the journey does it.")]
     [SerializeField] bool keepScreenSide = false;
     int _screenRef;    // which way the head's side pointed on screen when first seen clearly: +1 right, -1 left
     bool _screenFlip;
@@ -198,7 +198,11 @@ public class TrailFacing_NEW : MonoBehaviour
         if (_widthCurve == null) _widthCurve = _trail.widthCurve;
         _gradient = _trail.colorGradient;
         _block = new MaterialPropertyBlock();
-        keepScreenSide |= IsTutorialScene;
+        // No longer forced on in PC_Tutorial (1 Dec): it turned the whole ribbon round in one frame
+        // as the view swung past side-on, and TutorialTrailBands_NEW mirrored the spectrum again at
+        // another angle — two pops each time the player looked back. Off, the tutorial looks back
+        // exactly as the journey does: the ribbon stays put in the world and is simply seen from
+        // the other side, which turns over smoothly as the view goes round.
         _mesh = NewMesh("Trail ribbon (stable)");
         _renderer = MakeRenderer("Trail Ribbon (stable)", _mesh);
         _lastHead = transform.position;

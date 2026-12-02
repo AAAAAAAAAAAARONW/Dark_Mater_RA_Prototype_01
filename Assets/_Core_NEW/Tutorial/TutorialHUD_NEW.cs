@@ -185,6 +185,10 @@ public class TutorialHUD_NEW : MonoBehaviour
     /// <summary>The picture on the hint line, or null while it is carrying words.</summary>
     HintArt _shownArt;
 
+    /// <summary>The picture the stick diagram is placed by. Outlives _shownArt by the
+    /// diagram's fade out — see TickStickGuide.</summary>
+    HintArt _stickArt;
+
     RectTransform _hintRect;
 
     /// <summary>
@@ -291,9 +295,20 @@ public class TutorialHUD_NEW : MonoBehaviour
 
         bool live = !paused && _currentBeat != null && _currentBeat.IsActive && !VoiceHoldsHint;
 
-        stickGuide.SetGesture(live
+        TutorialStickGuide_NEW.Gesture gesture = live
             ? _currentBeat.StickGesture
-            : TutorialStickGuide_NEW.Gesture.None);
+            : TutorialStickGuide_NEW.Gesture.None;
+
+        stickGuide.SetGesture(gesture);
+
+        // Which picture the diagram is placed by. The picture's own, while there is one.
+        // When the hint clears, the diagram still has its fade out to run, and dropping it
+        // back to the authored spot for that fade put the full-size ring and its L / R
+        // beside an empty plate for a third of a second on every beat change — the old
+        // words-era layout flashing up. So it keeps the last picture's placement until it
+        // has faded, or until a new instruction with no picture asks for the authored spot.
+        if (_shownArt != null) _stickArt = _shownArt;
+        else if (!gesture.IsNone || !stickGuide.Visible) _stickArt = null;
 
         PlaceStickGuide();
     }
@@ -307,14 +322,14 @@ public class TutorialHUD_NEW : MonoBehaviour
     {
         if (_stickRect == null) return;
 
-        bool onArt = _shownArt != null && _shownArt.stickOnArt;
+        bool onArt = _stickArt != null && _stickArt.stickOnArt;
 
-        Vector2 anchor = onArt ? _shownArt.stickPosition : Vector2.zero;
+        Vector2 anchor = onArt ? _stickArt.stickPosition : Vector2.zero;
 
         _stickRect.anchorMin = onArt ? anchor : _stickAnchorMin;
         _stickRect.anchorMax = onArt ? anchor : _stickAnchorMax;
         _stickRect.anchoredPosition = onArt ? Vector2.zero : _stickPosition;
-        _stickRect.localScale = onArt ? Vector3.one * _shownArt.stickScale : _stickScale;
+        _stickRect.localScale = onArt ? Vector3.one * _stickArt.stickScale : _stickScale;
 
         stickGuide.ShowStickLabel(!onArt);
     }
@@ -430,6 +445,7 @@ public class TutorialHUD_NEW : MonoBehaviour
         _hintShown = false;
         _shownHintText = null;
         _shownArt = null;
+        _stickArt = null;
         _promptBeat = null;
         _hintBeat = null;
         _currentBeat = null;

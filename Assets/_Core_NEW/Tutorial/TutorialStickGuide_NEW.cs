@@ -312,6 +312,9 @@ public class TutorialStickGuide_NEW : MonoBehaviour
         }
     }
 
+    /// <summary>Anything of the diagram on screen, including the tail of a fade out.</summary>
+    public bool Visible { get { return _alpha > 0.001f; } }
+
     /// <summary>
     /// Whether the L / R under the ring is shown. Off while the diagram sits on a drawn
     /// plate, which already says which stick in its own words.

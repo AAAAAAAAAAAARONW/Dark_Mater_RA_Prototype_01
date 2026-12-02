@@ -259,7 +259,7 @@ To do:
 | Line | Was | Now | Why |
 | --- | --- | --- | --- |
 | J8 | "Light from our Sun takes eight minutes to reach Earth. Your journey has taken twelve billion years." | "Light leaving our Sun reaches Earth in eight minutes. Your journey from the quasar has taken twelve billion years." | Snap the twelve billion years to where the light came from, the quasar, against the Sun's eight minutes |
-| D2 | (unchanged) | | The line says "this narrow band in the middle", but the band on screen was wide when it was said. The picture changes, not the line: the visible band is squeezed to the middle of the trail (16% of it) from the start, and opens to its full width once the bar appears at D3 (`TutorialBakedSpectrum_NEW`, *Visible band*). D2's flash now lasts 4.8 s, the length of the line |
+| D2 | (unchanged) | | 1 Dec, final: ONE axis for the trail and the bar (real ln λ, visible about a quarter, towards the IR side) — no squeezing or opening. The light starts as one WHITE beam (what the eye sees) and splits into its colours, out of the middle, as D1's line starts (`TutorialTrailBands_NEW` *startWhite*); D2's flash dims UV and IR so the visible band stands out. Open point: "in the middle" no longer matches the picture (the band sits towards the red side) — cut those three words from the clip, or leave it. |
 
 ### 22 November · fact check
 

@@ -44,8 +44,8 @@ public static class LAFArtSetup_NEW
     const float ArtTop = 96f;
     const float ArtBottom = 170f;
 
-    /// <summary>Line width in canvas pixels: a thin chart line.</summary>
-    const float LineThickness = 1f;
+    /// <summary>Line width in canvas pixels: a chart line, but one that reads from the bench (1 was a hairline).</summary>
+    const float LineThickness = 2f;
 
     /// <summary>The curve's share of the plot height, hanging from the top: the 0.8 both bars
     /// were tuned with.</summary>

@@ -139,6 +139,14 @@ Shader "Custom/PhotonTrail"
         // driven by the properties TutorialTrailBands_NEW already writes. 0 in the journey.
         _SoftUseSpecTex ("Soft Beam: colours from the spectrum texture (set by script)", Float) = 0
         _SoftTeach      ("Soft Beam: tutorial teaching effects (set by script)", Float) = 0
+        // 0 = one white beam, the light as the eye sees it; 1 = split into its spectrum. Opens from
+        // the middle outwards. 1 everywhere but the tutorial, which opens it as D1's line starts.
+        _SpectrumOpen   ("Soft Beam: white (0) to spectrum (1) (set by script)", Range(0, 1)) = 1
+        // The gas and the drifts are laid out along the flight at this scale: 1 in the journey;
+        // in the tutorial, which flies ten times faster, smaller, so they pass the camera as slowly
+        // as in the journey instead of rippling (set by TrailLook_NEW).
+        _SoftSpaceScale ("Soft Beam: texture scale along the flight (set by script)", Float) = 1
+        _SoftDrift      ("Soft Beam: slow drifts of brightness along the flight", Range(0, 0.5)) = 0.2
         _SoftSaturation ("Soft Beam: saturation", Range(0, 2)) = 1.3
         _SoftEdge       ("Soft Beam: edge softness", Range(0.02, 0.45)) = 0.19
         _SoftConverge   ("Soft Beam Converge (set by script)", Float) = 1.5
@@ -408,7 +416,7 @@ Shader "Custom/PhotonTrail"
             float  _SoftEdge;
             float  _SoftWhiteCover, _SoftWarm, _SoftHeadBright, _SoftRound, _SoftHeadFade;
             float  _SoftGas, _SoftGasScale, _SoftGasSpeed, _SoftWisp, _SoftBleed, _SoftTail;
-            float  _SoftUseSpecTex, _SoftTeach;
+            float  _SoftUseSpecTex, _SoftTeach, _SoftSpaceScale, _SoftDrift, _SpectrumOpen;
 
             float SoftHash(float3 p) { return frac(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453); }
             float SoftNoise(float3 p)
@@ -487,7 +495,7 @@ Shader "Custom/PhotonTrail"
             {
                 float2 uv = i.uv;
                 float fromHead = uv.x * _TrailLength;
-                float s = _SoftDistance - fromHead;                                // fixed in the world
+                float s = _SoftDistance - fromHead * _SoftSpaceScale;              // fixed in the world
                 // From the head's start width out to the full width along a quarter circle: no crease.
                 float cx = saturate(fromHead / max(_SoftConverge, 0.001));
                 float spread = max(lerp(_SoftRound, 1.0, sqrt(cx * (2.0 - cx))), 0.03);
@@ -537,7 +545,14 @@ Shader "Custom/PhotonTrail"
                               * (1.0 - smoothstep(_VisibleBandEnd - 0.004, _VisibleBandEnd + 0.004, st));
                     float4 sc = tex2Dlod(_SpectrumTex, float4(st, 0.5, 0, 0));
                     float3 hue = sc.rgb / max(max(sc.r, max(sc.g, sc.b)), 0.001);
-                    teach += hue * vis * _VisibleHighlight * 0.6 * (1.0 - ab);
+                    // The rainbow is already at full brightness, so light added on top of it barely
+                    // shows (1 Dec: "the visible highlight is hard to see"). The flash is made by
+                    // contrast instead: UV and IR sink while it is on, and the band itself lifts
+                    // towards white a little, so it reads even where its colours are already at 1.
+                    float hl = saturate(_VisibleHighlight);
+                    col *= lerp(1.0, 0.2, hl * (1.0 - vis));
+                    col *= 1.0 + 0.5 * hl * vis;
+                    teach += lerp(hue, float3(1, 1, 1), 0.35) * vis * _VisibleHighlight * 0.45 * (1.0 - ab);
                     if (_UseAbsorptionLine > 0.5 && _AbsorptionOutlineWidth > 0.0001)
                     {
                         float nearAbs = 0;
@@ -555,6 +570,17 @@ Shader "Custom/PhotonTrail"
                     }
                 }
 
+                // Before the light is split: one white beam, as the eye sees it. The spectrum opens
+                // out of the middle, its front a soft edge sweeping to both sides.
+                float open = saturate(_SpectrumOpen);
+                if (open < 0.999)
+                {
+                    float reach = open * 0.62;
+                    float m = 1.0 - smoothstep(reach - 0.1, reach, abs(v - 0.5));
+                    col = lerp(float3(0.92, 0.95, 1.0) * 0.9, col, m);
+                    teach *= m;
+                }
+
                 float lum = dot(col, float3(0.299, 0.587, 0.114));
                 col = lerp(lum.xxx, col, _SoftSaturation);
                 // White (to warm) light at the head, giving way to the colours towards the camera.
@@ -568,7 +594,7 @@ Shader "Custom/PhotonTrail"
                 float edge   = smoothstep(0.0, _SoftEdge, vE) * smoothstep(1.0, 1.0 - _SoftEdge, vE);   // no rim
                 float c      = abs(uv.y - 0.5) * 2.0;
                 float body   = lerp(0.65, 1.0, sqrt(saturate(1.0 - c * c)));     // a round beam
-                float drift  = 0.8 + 0.2 * sin(s * 0.31416 + _Time.y * 0.35) * sin(s * 0.10472 - _Time.y * 0.21 + 1.3);
+                float drift  = 1.0 - _SoftDrift + _SoftDrift * sin(s * 0.31416 + _Time.y * 0.35) * sin(s * 0.10472 - _Time.y * 0.21 + 1.3);
                 float gasB   = max(1.0 + _SoftGas * (gasN * 2.0 - 1.0) * 1.4, 0.0);
                 float fade   = pow(saturate(i.color.a), 1.1 + _SoftTail) * smoothstep(0.3, 1.4, i.camDist);
                 float headIn = _SoftHeadFade > 1e-4 ? smoothstep(0.0, _SoftHeadFade, fromHead) : 1.0;

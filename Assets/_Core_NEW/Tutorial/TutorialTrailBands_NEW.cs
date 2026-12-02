@@ -80,6 +80,13 @@ public class TutorialTrailBands_NEW : MonoBehaviour
              "is clearly not (orientBackExit). Off: mirrorAcross is left exactly as ticked.")]
     [SerializeField] bool autoOrient = true;
 
+    [Tooltip("Also mirror the spectrum while the view faces back along the light (orientBackEnter / " +
+             "orientBackExit), to keep UV on screen-left even then. Off (1 Dec): that mirror snapped in " +
+             "one frame mid-turn and read as the trail flipping. Off, the side is decided from the chase " +
+             "view only, as the journey's AbsorberHighlight_NEW does, and looking back simply shows the " +
+             "ribbon from the other side.")]
+    [SerializeField] bool flipWhenFacingBack = false;
+
     [Tooltip("The camera the ribbon is judged against. Leave empty for the main camera.")]
     [SerializeField] Camera viewCamera;
 
@@ -115,6 +122,18 @@ public class TutorialTrailBands_NEW : MonoBehaviour
     [SerializeField] float unfoldSeconds = 2.5f;
 
     [SerializeField] AnimationCurve unfoldShape = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+
+    [Header("White, then split into colours (D1)")]
+    [Tooltip("Start each run with the light one white beam, as the eye sees it, and split it into its " +
+             "spectrum as D1's line starts (\"Your light is made of many colors...\") - UnfoldUVIR, which D1 " +
+             "calls on entering. Off: the spectrum shows from the start, as before.")]
+    [SerializeField] bool startWhite = true;
+
+    [Tooltip("Seconds for the colours to open out of the middle of the white beam to its edges.")]
+    [Min(0.1f)]
+    [SerializeField] float splitSeconds = 3f;
+
+    [SerializeField] AnimationCurve splitShape = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
     [Header("Visible band flash")]
     [Tooltip("How many times the visible band brightens.")]
@@ -227,6 +246,8 @@ public class TutorialTrailBands_NEW : MonoBehaviour
     float _baseIRGlow = 1.2f;
     float _baseLineStrength = 1f;
 
+    float _split = 1f;      // 0 white, 1 split into the spectrum
+    float _splitTarget = 1f;
     float _unfold;          // 0 visible only, 1 full spectrum
     float _unfoldTarget;
     float _redden;          // 0 none, 1 fully reddened
@@ -234,6 +255,7 @@ public class TutorialTrailBands_NEW : MonoBehaviour
     float _flashElapsed = -1f;
     float _blinkElapsed = -1f;
 
+    static readonly int SpectrumOpenId = Shader.PropertyToID("_SpectrumOpen");
     static readonly int SpectrumOffsetId = Shader.PropertyToID("_SpectrumOffset");
     static readonly int SpectrumScaleId = Shader.PropertyToID("_SpectrumScale");
     static readonly int UVGlowId = Shader.PropertyToID("_UVGlowStrength");
@@ -285,7 +307,7 @@ public class TutorialTrailBands_NEW : MonoBehaviour
     float _shownLow;
     float _shownSpan = 1f;
 
-    public void UnfoldUVIR() { _unfoldTarget = 1f; }
+    public void UnfoldUVIR() { _unfoldTarget = 1f; _splitTarget = 1f; }
 
     public void FoldUVIR() { if (!alwaysUnfolded) _unfoldTarget = 0f; }
 
@@ -300,6 +322,7 @@ public class TutorialTrailBands_NEW : MonoBehaviour
     {
         _unfold = _unfoldTarget = alwaysUnfolded ? 1f : 0f;
         _redden = _reddenTarget = 0f;
+        _split = _splitTarget = startWhite ? 0f : 1f;
         _flashElapsed = -1f;
         _blinkElapsed = -1f;
         _facingBack = false;
@@ -343,6 +366,9 @@ public class TutorialTrailBands_NEW : MonoBehaviour
 
         _unfold = Mathf.MoveTowards(_unfold, _unfoldTarget, unfoldSeconds > 0f ? dt / unfoldSeconds : 1f);
         _redden = Mathf.MoveTowards(_redden, _reddenTarget, reddenSeconds > 0f ? dt / reddenSeconds : 1f);
+        // A debug jump past D1 skips its UnfoldUVIR: once the bar is up the light is split anyway.
+        if (spectrum != null && spectrum.IsVisible) _splitTarget = 1f;
+        _split = Mathf.MoveTowards(_split, _splitTarget, dt / splitSeconds);
 
         if (_flashElapsed >= 0f)
         {
@@ -414,7 +440,7 @@ public class TutorialTrailBands_NEW : MonoBehaviour
         }
 
         if (!_hasForwardRead) return;   // nothing read yet: leave it as it is
-        mirrorAcross = _facingBack ? !_forwardMirror : _forwardMirror;
+        mirrorAcross = flipWhenFacingBack && _facingBack ? !_forwardMirror : _forwardMirror;
     }
 
     Camera _chase;
@@ -502,6 +528,7 @@ public class TutorialTrailBands_NEW : MonoBehaviour
         float signedScale = mirrorAcross ? -scale : scale;
         float offset = mirrorAcross ? -hi / scale : lo / scale;
 
+        _block.SetFloat(SpectrumOpenId, splitShape != null ? splitShape.Evaluate(_split) : _split);
         _block.SetFloat(SpectrumScaleId, signedScale);
         _block.SetFloat(SpectrumOffsetId, offset);
         _block.SetFloat(UVGlowId, uvGlow);

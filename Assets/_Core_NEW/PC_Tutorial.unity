@@ -38,7 +38,7 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.72172546, g: 0.5856752, b: 0.8938499, a: 1}
+  m_IndirectSpecularColor: {r: 0.12125639, g: 0.0627474, b: 0.20196477, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -5601,9 +5601,9 @@ MonoBehaviour:
   smoothTime: 0.06
   minPitch: -80
   maxPitch: 80
-  followDistance: 4.5
-  followHeight: 1.5
-  followTilt: 18
+  followDistance: 3
+  followHeight: -0.25
+  followTilt: 0
   recentreOnConfirm: 1
   resetXSpeed: 140
   resetYSpeed: 195
@@ -5940,6 +5940,7 @@ MonoBehaviour:
   visibleStartTick: {fileID: 1858674812}
   visibleEndEdge: {fileID: 326370298}
   visibleEndTick: {fileID: 868287610}
+  nameVisibleBand: 1
   labelPadding: 6
   uvName: ULTRAVIOLET
   uvShort: UV
@@ -7219,7 +7220,7 @@ TrailRenderer:
   m_Time: 6
   m_Parameters:
     serializedVersion: 3
-    widthMultiplier: 0.35
+    widthMultiplier: 1
     widthCurve:
       serializedVersion: 2
       m_Curve:
@@ -7297,6 +7298,7 @@ MonoBehaviour:
   spectrumTrail: {fileID: 351177668}
   mirrorAcross: 0
   autoOrient: 1
+  flipWhenFacingBack: 0
   viewCamera: {fileID: 0}
   orientReadSeconds: 0.5
   orientBackEnter: 0.5
@@ -7306,6 +7308,32 @@ MonoBehaviour:
   alwaysUnfolded: 1
   unfoldSeconds: 2.5
   unfoldShape:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  startWhite: 1
+  splitSeconds: 3
+  splitShape:
     serializedVersion: 2
     m_Curve:
     - serializedVersion: 3
@@ -10064,9 +10092,9 @@ MonoBehaviour:
   smoothTime: 0.06
   minPitch: -80
   maxPitch: 80
-  followDistance: 4.5
-  followHeight: 1.5
-  followTilt: 18
+  followDistance: 3
+  followHeight: -0.25
+  followTilt: 0
   recentreOnConfirm: 1
   resetXSpeed: 140
   resetYSpeed: 195
@@ -10285,7 +10313,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e43a0af7ef6329df9f08afa747fdee0a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  thickness: 1
+  thickness: 2
   lineColor: {r: 0.8575, g: 0.9525, b: 1, a: 1}
   drawHighlightLine: 0
   highlightThickness: 0.1
@@ -17940,6 +17968,13 @@ MonoBehaviour:
   lineRegionFraction: 0.25
   uvRestFraction: 0.05
   visibleFraction: 0.4
+  squeezeVisibleAtStart: 1
+  oneRealAxis: 1
+  startNarrow: 0
+  narrowStartFraction: 0.05
+  narrowStartCentre: 0.146
+  squeezedVisibleFraction: 0.16
+  expandVisible: {x: 1.6, y: 2.4}
   driveBands: 1
   driveTrailColours: 1
   invisibleBrightness: 0.55

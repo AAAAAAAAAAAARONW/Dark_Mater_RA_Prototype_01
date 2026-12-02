@@ -76,6 +76,13 @@ public class TutorialSpectrumBands_NEW : MonoBehaviour
     [SerializeField] Graphic visibleEndEdge;
     [SerializeField] TMP_Text visibleEndTick;
 
+    [Tooltip("Also name the band between the two ticks: 4000 Å   VISIBLE   7000 Å, on one " +
+             "row. The numbers alone say where it starts and ends, not what it is, and the " +
+             "name is the word the narration uses. The UV and IR names stay off.\n\n" +
+             "Shows the visible band's own Label, which the LAF art switched off in the scene; " +
+             "it gives way (VIS, then nothing) when the band is too narrow beside the ticks.")]
+    [SerializeField] bool nameVisibleBand = true;
+
     [Tooltip("A band's UV / VISIBLE / IR label is hidden while the band is narrower than " +
              "the label plus this many pixels. When the bar zooms into the UV the visible and " +
              "IR bands are squeezed against the right edge, and their labels landed on top of " +
@@ -193,6 +200,10 @@ public class TutorialSpectrumBands_NEW : MonoBehaviour
             _labels[i] = t != null ? t.GetComponent<TMP_Text>() : null;
             if (_labels[i] != null) _labelRest[i] = _labels[i].color;
         }
+
+        if (nameVisibleBand && _labels[1] != null && !_labels[1].gameObject.activeSelf)
+            _labels[1].gameObject.SetActive(true);
+
         _cached = true;
     }
 
@@ -240,12 +251,12 @@ public class TutorialSpectrumBands_NEW : MonoBehaviour
 
         float barWidth = ((RectTransform)transform).rect.width;
         if (!_cached) CacheBands();
+        PlaceTicks(visStart, visEnd, barWidth);
+
         FitLabel(0, uvName, uvShort, visStart * barWidth);
-        FitLabel(1, visibleName, visibleShort, (visEnd - visStart) * barWidth);
+        FitLabel(1, visibleName, visibleShort, (visEnd - visStart) * barWidth - TickRoom());
         FitLabel(2, irName, irShort, (1f - visEnd) * barWidth);
         ApplyHighlight();
-
-        PlaceTicks(visStart, visEnd, barWidth);
 
         if (uvGroup != null) uvGroup.alpha = _open;
         if (irGroup != null) irGroup.alpha = _open;
@@ -298,6 +309,18 @@ public class TutorialSpectrumBands_NEW : MonoBehaviour
         bool endLabelFits = !startOn || visibleStartTick == null ||
                             (visEnd - visStart) * barWidth >= visibleStartTick.preferredWidth + labelPadding;
         Show(visibleEndTick, endOn && endLabelFits);
+    }
+
+    /// <summary>
+    /// Width of the visible band the two tick labels take up. They are centred on the band's
+    /// edges, so half of each one hangs inside it, on the same row as the band's name.
+    /// </summary>
+    float TickRoom()
+    {
+        float room = 0f;
+        if (visibleStartTick != null && visibleStartTick.enabled) room += visibleStartTick.preferredWidth * 0.5f + labelPadding;
+        if (visibleEndTick != null && visibleEndTick.enabled) room += visibleEndTick.preferredWidth * 0.5f + labelPadding;
+        return room;
     }
 
     static void Show(Behaviour b, bool on)
