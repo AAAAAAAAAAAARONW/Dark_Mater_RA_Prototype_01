@@ -256,6 +256,7 @@ public static class TutorialSceneBuilder_NEW
         GameObject player = FindOrCreate("Photon", root.transform, PlayerPosition);
         Camera camera = AcquireCamera(player.transform);
         FirstPersonLookRig_NEW lookRig = AddIfMissing<FirstPersonLookRig_NEW>(camera.gameObject);
+        CentreTheOpeningView(lookRig);
 
         ApplyPostProcessing(camera);
 
@@ -564,6 +565,32 @@ public static class TutorialSceneBuilder_NEW
     /// puts look back on the left stick, this moves the ZOOM, and either way the two end
     /// up separated rather than the builder insisting on its own preference.
     /// </summary>
+    /// <summary>
+    /// The opening view centres on what the light is heading for, the quasar.
+    ///
+    /// Written on every build because this is the value that kept regressing: it used to
+    /// be a hand-typed tilt in the scene, retuned for different goals and lost in merges.
+    /// Distance and height are left as the scene has them; with centreOn set they only move
+    /// where the light sits on screen, never the centre.
+    /// </summary>
+    static void CentreTheOpeningView(FirstPersonLookRig_NEW lookRig)
+    {
+        if (lookRig == null) return;
+
+        SerializedObject rig = new SerializedObject(lookRig);
+        SerializedProperty centre = rig.FindProperty("centreOn");
+
+        if (centre == null)
+        {
+            Debug.LogError("[TutorialSceneBuilder_NEW] FirstPersonLookRig_NEW has no " +
+                           "'centreOn' field. The opening view may not be centred.", lookRig);
+            return;
+        }
+
+        centre.enumValueIndex = (int)FirstPersonLookRig_NEW.CentreOn.AheadOfTheLight;
+        rig.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static void SeparateTheSticks(FirstPersonLookRig_NEW lookRig)
     {
         if (lookRig == null) return;

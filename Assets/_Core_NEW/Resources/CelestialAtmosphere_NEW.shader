@@ -35,6 +35,14 @@ Shader "Custom/CelestialAtmosphere_NEW"
     // step apart by more than the air's own thickness, and each pixel's ray came out a little
     // different every frame. Where a ray passes the planet is measured square to it, not as
     // the difference of two large squares.
+    //
+    // 1 DEC: AT LEAST A FEW PIXELS WIDE (_MinBand). Off (0) it is all as above. On, a planet
+    // too small for its air to be drawn true gets it widened instead of hidden: the shell, and
+    // the air's depth with it, grown until the band at the limb is _MinBand pixels across, so it
+    // is wide enough not to twinkle and shows from a few pixels up; as the planet grows the
+    // air thins back to its own depth. Its light is normalised by the depth, so it is no
+    // brighter for being wider. Set per planet (CelestialBody_NEW, Air When Small); the journey
+    // turns it on, the credits leave it off.
 
     Properties
     {
@@ -47,6 +55,7 @@ Shader "Custom/CelestialAtmosphere_NEW"
         [HDR] _Sunset ("Through a long path (the terminator)", Color) = (1.1, 0.45, 0.18, 1)
         _Strength ("Strength", Range(0, 4)) = 1
         _Forward ("Forward scattering by haze (backlit glow)", Range(0, 2)) = 0
+        _MinBand ("The band at the limb at least this many pixels wide (0 = off)", Range(0, 8)) = 0
     }
 
     SubShader
@@ -66,7 +75,23 @@ Shader "Custom/CelestialAtmosphere_NEW"
 
             fixed4 _Color;
             float4 _SunPosition, _Centre, _Radii, _Scatter, _Sunset;
-            float _ScaleHeight, _Strength, _Forward;
+            float _ScaleHeight, _Strength, _Forward, _MinBand;
+
+            // The planet's radius in pixels, from where the camera is.
+            float RadiusPixels()
+            {
+                return _Radii.x / max(length(_WorldSpaceCameraPos - _Centre.xyz), 1e-6) *
+                       abs(unity_CameraProjection._m11) * _ScreenParams.y * 0.5;
+            }
+
+            // How many times its own depth the air is drawn: 1, or more while the band would be
+            // under _MinBand pixels wide.
+            float Widen(float pixels)
+            {
+                if (_MinBand <= 0.0) return 1.0;
+                float band = pixels * (_Radii.y - _Radii.x) / max(_Radii.x, 1e-6);
+                return max(1.0, _MinBand / max(band, 1e-4));
+            }
 
             struct v2f
             {
@@ -78,6 +103,14 @@ Shader "Custom/CelestialAtmosphere_NEW"
             {
                 v2f o;
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                // Widened air needs a shell as wide: out from the centre to cover it.
+                if (_MinBand > 0.0)
+                {
+                    float k = Widen(RadiusPixels());
+                    float3 fromCentre = world - _Centre.xyz;
+                    float reach = (_Radii.x + (_Radii.y - _Radii.x) * k) * 1.05;
+                    world = _Centre.xyz + fromCentre * max(1.0, reach / max(length(fromCentre), 1e-6));
+                }
                 float3 fromCamera = world - _WorldSpaceCameraPos;
                 float distance = max(length(fromCamera), 1e-5);
                 float pulled = max(distance - _Radii.x, _ProjectionParams.y * 2.0);
@@ -100,8 +133,9 @@ Shader "Custom/CelestialAtmosphere_NEW"
 
                 // Nothing while the planet is a few pixels across (see LATER, above).
                 float pixels = rg / max(length(oc), 1e-6) * abs(unity_CameraProjection._m11) * _ScreenParams.y * 0.5;
-                float show = smoothstep(24.0, 64.0, pixels);
+                float show = _MinBand > 0.0 ? smoothstep(2.0, 6.0, pixels) : smoothstep(24.0, 64.0, pixels);
                 if (show <= 0.0) return 0;
+                ra = rg + (ra - rg) * Widen(pixels);
 
                 // The ray through the air, stopping at the ground.
                 float b = dot(oc, d);

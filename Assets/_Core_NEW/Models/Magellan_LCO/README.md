@@ -33,3 +33,14 @@ Measured from the STLs, not given with them:
 - **Base magallanes** goes under the supports.
 - **Ambos truss** is not used: its struts are drawn by the builder, eight in Serrurier pairs,
   0.22 m thick like the STL's.
+
+## The ground round it
+
+The terrain at the ending is real: **Copernicus DEM GLO-30** (30 m), tiles `S29 W071` and `S30 W071`
+from AWS Open Data (`copernicus-dem-30m`), stitched and cropped to 60 km square round the telescope
+(-29.0146, -70.6926) at 40 m, heights to 0.1 m, in `Resources/LasCampanas_DEM_NEW.bytes`
+(EarthSummit_NEW reads it; `realTerrain` off goes back to the made-up hills). Its licence asks for
+this line wherever it is used; the credits carry it:
+
+> Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
+> provided under COPERNICUS by the European Union and ESA

@@ -17,8 +17,9 @@ using UnityEngine;
 ///
 /// It is still this rig and not a FreeLook, because nothing about the FEEL moved: yaw,
 /// pitch, sensitivity, recentre and the A binding are all unchanged, and the eye simply
-/// orbits the light on the same two angles. followDistance, followHeight and followTilt
-/// all at zero is exactly the old first person camera.
+/// orbits the light on the same two angles. followDistance and followHeight at zero is
+/// exactly the old first person camera. The tilt is not tuned by hand: centreOn decides
+/// what sits at the centre of the screen and FollowTilt works it out.
 ///
 /// This rig owns the camera's whole pose — rotation AND local position — and writes both
 /// in Apply. That is load-bearing: the reticle gates and the guide motes read this
@@ -92,29 +93,54 @@ public class FirstPersonLookRig_NEW : MonoBehaviour
     [SerializeField] float minPitch = -80f;
     [SerializeField] float maxPitch = 80f;
 
+    /// <summary>
+    /// What sits at the centre of the screen. The tilt is worked out from this, never
+    /// typed in by hand — see the centreOn tooltip for why.
+    /// </summary>
+    public enum CentreOn
+    {
+        /// <summary>What the light is heading for, far ahead (the quasar at the start). Tilt 0.</summary>
+        AheadOfTheLight,
+        /// <summary>The light itself. Tilt = atan(height / distance).</summary>
+        TheLight,
+        /// <summary>followTilt as typed. Only for experiments.</summary>
+        Manual,
+    }
+
     [Header("Follow view — tune live in Play mode")]
+    [Tooltip("What sits at the centre of the screen. The camera's tilt is worked out from " +
+             "this and from distance / height, so changing those two can no longer push the " +
+             "view off centre.\n\n" +
+             "Ahead Of The Light: the look runs parallel to the heading, so whatever is far " +
+             "ahead — the quasar at the start — is dead centre, and the light sits a little " +
+             "off it by atan(height / distance). This is the tutorial's choice.\n\n" +
+             "The Light: the light is on the reticle, and the far quasar is pushed off " +
+             "centre by that same angle.\n\n" +
+             "The two cannot both be centred unless height is 0. The opening view kept " +
+             "drifting off centre because the tilt was a hand-typed scene value, tuned " +
+             "sometimes for one and sometimes for the other.\n\n" +
+             "Manual: use followTilt as typed.")]
+    [SerializeField] CentreOn centreOn = CentreOn.AheadOfTheLight;
+
     [Tooltip("Metres behind the light, along the direction you are looking.\n\n" +
              "The eye orbits the light as you look around, so 'behind' always means " +
              "behind your current view, not behind the direction of travel. 0 puts the " +
              "eye back on the light.")]
     [Min(0f)]
-    [SerializeField] float followDistance = 3.5f;
+    [SerializeField] float followDistance = 3f;
 
-    [Tooltip("Metres above the light, in the same turning frame.\n\n" +
-             "Height is what lets the trail be seen at all: the trail runs back along " +
-             "the path and passes under the eye, and a camera level with it sees it " +
-             "edge on.")]
-    [SerializeField] float followHeight = 1.2f;
+    [Tooltip("Metres above the light, in the same turning frame. Negative is below.\n\n" +
+             "With Centre On = Ahead Of The Light this only moves where the light sits " +
+             "on screen; the centre of the screen stays on what is ahead.")]
+    [SerializeField] float followHeight = -0.25f;
 
-    [Tooltip("Degrees the camera is tipped down from the look direction.\n\n" +
-             "More tilt shows more of the trail and puts the light higher in the frame; " +
-             "at about atan(height / distance) — roughly 19 degrees at the defaults — the " +
-             "light sits dead centre, on top of the reticle.\n\n" +
+    [Tooltip("Degrees the camera is tipped down from the look direction. ONLY used when " +
+             "Centre On is Manual; otherwise it is worked out (see FollowTilt).\n\n" +
              "The reticle gates measure from the camera as it actually points, so they " +
-             "follow this automatically: what is under the reticle on screen is what " +
+             "follow the tilt automatically: what is under the reticle on screen is what " +
              "counts as caught.")]
     [Range(-30f, 60f)]
-    [SerializeField] float followTilt = 12f;
+    [SerializeField] float followTilt = 0f;
 
     [Header("Recentre — from PlaytestBuild_NEW's Player")]
     [Tooltip("A recentres the view. Off only for a rig where A means something else " +
@@ -258,8 +284,28 @@ public class FirstPersonLookRig_NEW : MonoBehaviour
         Apply();
     }
 
-    /// <summary>How far the camera is tilted down from the look, degrees (followTilt).</summary>
-    public float FollowTilt { get { return followTilt; } }
+    /// <summary>
+    /// How far the camera is tilted down from the look, degrees, as it is actually applied:
+    /// worked out from centreOn, or followTilt when centreOn is Manual.
+    /// </summary>
+    public float FollowTilt
+    {
+        get
+        {
+            switch (centreOn)
+            {
+                case CentreOn.AheadOfTheLight:
+                    return 0f;
+                case CentreOn.TheLight:
+                    // Eye at (height, -distance) in the look frame; the light is at the
+                    // origin, so it is atan(height / distance) below the look direction.
+                    if (followDistance < 0.0001f && Mathf.Abs(followHeight) < 0.0001f) return 0f;
+                    return Mathf.Atan2(followHeight, followDistance) * Mathf.Rad2Deg;
+                default:
+                    return followTilt;
+            }
+        }
+    }
 
     /// <summary>
     /// Hold the camera back from the light by this much, in the world: it is where the light
@@ -464,7 +510,7 @@ public class FirstPersonLookRig_NEW : MonoBehaviour
     {
         Quaternion look = Quaternion.Euler(_appliedPitch, _appliedYaw, 0f);
 
-        transform.rotation = look * Quaternion.Euler(followTilt, 0f, 0f);
+        transform.rotation = look * Quaternion.Euler(FollowTilt, 0f, 0f);
 
         Vector3 eyeOffset = look * new Vector3(0f, followHeight, -followDistance) - _lag;
 

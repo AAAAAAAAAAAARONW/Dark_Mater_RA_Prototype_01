@@ -204,6 +204,7 @@ public static class MagellanBuilder_NEW
             so.ApplyModifiedPropertiesWithoutUndo();
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+            BakeShading(root);
             Debug.Log("Journey NEW: built " + PrefabPath + " from LCO's Magellan model (focus " + focusZ.ToString("0.00") +
                       " m out along the elevation axis).");
             EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath));
@@ -388,6 +389,107 @@ public static class MagellanBuilder_NEW
             t.Add(a); t.Add(c); t.Add(b);
             t.Add(b); t.Add(c); t.Add(d);
         }
+    }
+
+    const string BakeMenu = "Tools/Journey NEW/Magellan/Bake Shading (Occlusion)";
+
+    /// <summary>
+    /// Tools > Journey NEW > Magellan > Bake Shading (Occlusion): the telescope's hollows darkened, in
+    /// its meshes' vertex colours (2 Dec). Building from the STL does it too; this is for a prefab
+    /// already built. EarthSummit_NEW uses it where it is there.
+    /// </summary>
+    [MenuItem(BakeMenu)]
+    static void BakeShadingMenu()
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        if (prefab == null) { Debug.LogWarning("Journey NEW: no " + PrefabPath + "; build the telescope first."); return; }
+        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        instance.hideFlags = HideFlags.HideAndDontSave;
+        try { BakeShading(instance); }
+        finally { UnityEngine.Object.DestroyImmediate(instance); }
+    }
+
+    [MenuItem(BakeMenu, true)]
+    static bool CanBake() => !EditorApplication.isPlaying;
+
+    /// <summary>
+    /// Ambient occlusion by vertex: from each vertex, 32 rays out over its side (cosine weighted),
+    /// against the whole telescope and a floor under it, each hit within 3.5 m darkening it, the
+    /// nearer the more. Written into each mesh asset's colours: rgb half the light that reaches
+    /// (SummitSet_NEW doubles vertex colour), alpha how much of the slot's light gets in.
+    /// </summary>
+    internal static void BakeShading(GameObject root)
+    {
+        const int Layer = 31, Rays = 32;
+        const float Reach = 3.5f;
+        var colliders = new List<UnityEngine.Object>();
+        var layers = new Dictionary<GameObject, int>();
+        var filters = root.GetComponentsInChildren<MeshFilter>(true);
+        foreach (MeshFilter mf in filters)
+        {
+            if (mf.sharedMesh == null) continue;
+            layers[mf.gameObject] = mf.gameObject.layer;
+            mf.gameObject.layer = Layer;
+            var mc = mf.gameObject.AddComponent<MeshCollider>();
+            mc.sharedMesh = mf.sharedMesh;
+            colliders.Add(mc);
+        }
+        var floor = new GameObject("Occlusion floor") { hideFlags = HideFlags.HideAndDontSave, layer = Layer };
+        floor.transform.SetParent(root.transform, false);
+        var box = floor.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, -0.5f, 0f);
+        box.size = new Vector3(40f, 1f, 40f);
+        Physics.SyncTransforms();
+
+        var dirs = new Vector3[Rays];
+        for (int i = 0; i < Rays; i++)
+        {
+            float u = (i + 0.5f) / Rays, r = Mathf.Sqrt(u), phi = i * 2.39996f;
+            dirs[i] = new Vector3(r * Mathf.Cos(phi), r * Mathf.Sin(phi), Mathf.Sqrt(1f - u));
+        }
+        int meshes = 0, vertices = 0;
+        try
+        {
+            var done = new HashSet<Mesh>();
+            for (int f = 0; f < filters.Length; f++)
+            {
+                MeshFilter mf = filters[f];
+                Mesh mesh = mf.sharedMesh;
+                if (mesh == null || !AssetDatabase.GetAssetPath(mesh).StartsWith("Assets/") || !done.Add(mesh)) continue;
+                Transform t = mf.transform;
+                Vector3[] v = mesh.vertices;
+                Vector3[] nr = mesh.normals;
+                if (nr.Length != v.Length) { mesh.RecalculateNormals(); nr = mesh.normals; }
+                var cols = new Color[v.Length];
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if ((i & 2047) == 0)
+                        EditorUtility.DisplayProgressBar("Magellan", "Shading " + mf.name, (f + i / (float)v.Length) / filters.Length);
+                    Vector3 n = t.TransformDirection(nr[i]).normalized;
+                    Vector3 o = t.TransformPoint(v[i]) + n * 0.03f;
+                    Quaternion q = Quaternion.FromToRotation(Vector3.forward, n);
+                    float occ = 0f;
+                    for (int k = 0; k < Rays; k++)
+                        if (Physics.Raycast(o, q * dirs[k], out RaycastHit hit, Reach, 1 << Layer))
+                            occ += Mathf.Lerp(1f, 0.25f, hit.distance / Reach);
+                    float ao = Mathf.Clamp01(1f - occ / Rays);
+                    float a = Mathf.Lerp(0.22f, 1f, ao);
+                    cols[i] = new Color(0.5f * a, 0.5f * a, 0.5f * a, Mathf.Lerp(0.1f, 1f, ao * ao));
+                }
+                mesh.colors = cols;
+                EditorUtility.SetDirty(mesh);
+                meshes++; vertices += v.Length;
+            }
+        }
+        finally
+        {
+            foreach (UnityEngine.Object c in colliders) UnityEngine.Object.DestroyImmediate(c);
+            UnityEngine.Object.DestroyImmediate(floor);
+            foreach (var kv in layers) if (kv.Key != null) kv.Key.layer = kv.Value;
+            EditorUtility.ClearProgressBar();
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("Journey NEW: shaded the Magellan telescope (" + meshes + " meshes, " + vertices + " vertices).");
     }
 
     /// <summary>Saves the mesh at path, over the one there if any (so references to it hold).</summary>

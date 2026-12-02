@@ -12,18 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 152f0e8635c91b2aa7fd62dd527d23ee, type: 3}
   m_Name: NP_Earth
   m_EditorClassIdentifier: 
-  colorDark: {r: 0.08, g: 0.02, b: 0.18, a: 1}
-  colorMid: {r: 0.3, g: 0.15, b: 0.5, a: 1}
-  colorBright: {r: 0.6, g: 0.4, b: 0.9, a: 1}
-  colorStar: {r: 1, g: 0.95, b: 1, a: 1}
+  colorDark: {r: 0.004, g: 0.004, b: 0.008, a: 1}
+  colorMid: {r: 0.008, g: 0.009, b: 0.02, a: 1}
+  colorBright: {r: 0.21711464, g: 0.21711464, b: 0.38679248, a: 1}
+  colorStar: {r: 1, g: 1, b: 1, a: 1}
   scale: 1.2
   octaves: 4
   persistence: 0.5
   density: 0.8
   sharpness: 1.5
-  starScale: 80
-  starThreshold: 0.992
-  starBrightness: 1.2
+  starScale: 120
+  starThreshold: 0.986
+  starBrightness: 0.9
+  starTwinkle: 0
+  starTwinkleSpeed: 1.5
+  starTwinkleAmount: 0.5
   animate: 1
   speed: 0.05
   blendDuration: 0
+  milkyWay: 0.7
+  milkyWayPole: {x: 0, y: 0.5, z: 0.866}
+  milkyWayColor: {r: 0.16, g: 0.15, b: 0.14, a: 1}

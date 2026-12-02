@@ -173,6 +173,30 @@ public class LineGraphRenderer_NEW : BaseMeshEffect
 
     float Normalise(float v) => Mathf.InverseLerp(_min, _max, v);
 
+    /// <summary>
+    /// The lowest point of the drawn curve within halfWidth (fractions of the rect's width) of t,
+    /// in world space: where an overlay can point at a dip exactly as drawn (DarkMatterMap_NEW's
+    /// callouts). False until there is a curve.
+    /// </summary>
+    public bool LowestNear(float t, float halfWidth, out Vector3 world)
+    {
+        world = Vector3.zero;
+        if (graphic == null || _values.Count < 2) return false;
+        Rect rect = graphic.rectTransform.rect;
+        float height = rect.height * graphHeightPercent;
+        float yBase = anchorTop ? rect.yMax - height : rect.yMin;
+        int n = _values.Count;
+        int a = Mathf.Clamp(Mathf.FloorToInt((t - halfWidth) * (n - 1) - _xShift), 0, n - 1);
+        int b = Mathf.Clamp(Mathf.CeilToInt((t + halfWidth) * (n - 1) - _xShift), 0, n - 1);
+        int best = Mathf.Clamp(Mathf.RoundToInt(t * (n - 1) - _xShift), 0, n - 1);
+        for (int i = a; i <= b; i++) if (_values[i] < _values[best]) best = i;
+        float stepX = rect.width / (n - 1);
+        var local = new Vector3(Mathf.Clamp(rect.xMin + stepX * (best + _xShift), rect.xMin, rect.xMax),
+                                yBase + Normalise(_values[best]) * height, 0f);
+        world = graphic.rectTransform.TransformPoint(local);
+        return true;
+    }
+
     Color ColourAt(float x, Rect rect)
     {
         return lineGradient.Evaluate(Mathf.InverseLerp(rect.xMin, rect.xMax, x));

@@ -24,6 +24,17 @@ using UnityEngine.UI;
 /// THE VOICE. Says its own line (J6_4) as it starts; EarthEnding_NEW says Closing once this is
 /// Finished.
 ///
+/// THE LOOK (1 Dec). The dark matter is drawn like the journey's hydrogen clouds: a violet core
+/// falling off through deep purple into black, with soft noise-eroded edges, alpha blended so it
+/// darkens and tints what is behind rather than glowing. The empty space right of the quasar
+/// (under the spectrum's plain continuum) holds a column of short science notes that come in
+/// step by step; the spectrum gets two labels of its own (the forest, the quasar's peak).
+///
+/// THE CALLOUTS (1 Dec). Arrows name the three things on the picture, following one line through:
+/// "Absorption line" points at its dip on the spectrum as drawn, "Hydrogen cloud" at the gas that
+/// dip came from (its thread drawn brighter, so the two read as one), "Dark matter" at the haze
+/// where it is densest.
+///
 /// Drawn on the HUD's own canvas, between the ending's backdrop and the spectrum, so on the wall
 /// it is the wall's own like the bar. Put it beside EarthEnding_NEW; the ending starts it.
 /// </summary>
@@ -63,7 +74,16 @@ public class DarkMatterMap_NEW : MonoBehaviour
     [SerializeField] Color pathColour = new Color(1f, 1f, 1f, 0.55f);
     [Tooltip("Dim, fuzzy gas: alpha blended, never glowing.")]
     [SerializeField] Color gasColour = new Color(0.76f, 0.38f, 0.64f, 0.8f);
-    [SerializeField] Color darkMatterColour = new Color(0.56f, 0.64f, 0.82f, 0.6f);
+    [Header("Dark matter (violet core, black edge)")]
+    [Tooltip("The densest dark matter.")]
+    [SerializeField] Color darkMatterCore = new Color(0.62f, 0.32f, 0.92f, 1f);
+    [Tooltip("Between the core and the edge.")]
+    [SerializeField] Color darkMatterMid = new Color(0.28f, 0.08f, 0.42f, 1f);
+    [Tooltip("The thin outskirts: near black, so the haze fades into the dark instead of ending.")]
+    [SerializeField] Color darkMatterEdge = new Color(0.02f, 0f, 0.04f, 1f);
+    [Range(0f, 1f)] [SerializeField] float darkMatterOpacity = 0.95f;
+    [Tooltip("How much the gas-like noise breaks up the haze (0 = smooth).")]
+    [Range(0f, 1f)] [SerializeField] float darkMatterNoise = 0.55f;
     [SerializeField] Color quasarColour = new Color(1f, 0.96f, 0.82f, 1f);
     [SerializeField] Color labelColour = new Color(1f, 1f, 1f, 0.7f);
     [Tooltip("Thread width, as a fraction of the screen's height.")]
@@ -75,6 +95,59 @@ public class DarkMatterMap_NEW : MonoBehaviour
     [SerializeField] string quasarLabel = "Quasar";
     [SerializeField] string earthLabel = "Earth";
     [SerializeField] string darkMatterLabel = "Dark matter";
+
+    [Header("Science notes")]
+    [Tooltip("The column of notes right of the quasar, and the two labels on the spectrum.")]
+    [SerializeField] bool scienceNotes = true;
+    [SerializeField] string forestLabel = "Lyman-alpha forest: one dip per cloud of hydrogen";
+    [SerializeField] string peakLabel = "The quasar's own Lyman-alpha light";
+    [Tooltip("Shown one by one, top to bottom: after the path, as the threads drop, as the dark matter comes in, at the end.")]
+    [SerializeField] string[] notes =
+    {
+        "Hydrogen absorbs at one wavelength: Lyman-alpha, 121.6 nm.",
+        "The universe stretches light as it travels. Gas nearer the quasar left its line at a redder wavelength, so each dip's place on the graph is that cloud's place along the way.",
+        "Gas gathers where gravity pulls it. Most of that gravity comes from dark matter, which we cannot see.",
+        "Where the lines crowd, dark matter is densest. About 85% of all matter is dark.",
+    };
+    [Header("Callouts (arrows)")]
+    [SerializeField] bool callouts = true;
+    [SerializeField] string dipCallout = "Absorption line";
+    [SerializeField] string cloudCallout = "Hydrogen cloud";
+    [SerializeField] string darkMatterCallout = "Dark matter";
+    [Tooltip("Points at the emptiest stretch of the path: few or no lines, little gas, little dark matter.")]
+    [SerializeField] string voidCallout = "Void";
+
+    [Header("Legend (right of the quasar)")]
+    [Tooltip("A key to the picture in the space right of the quasar. Off by default (2 Dec): too much to " +
+             "read; the voice carries it instead.")]
+    [SerializeField] bool showLegend = false;
+    [SerializeField] string legendTitle = "Key";
+    [SerializeField] string legendLine = "Absorption line: light taken out by one cloud";
+    [SerializeField] string legendGas = "Hydrogen cloud";
+    [Tooltip("Dark matter gives no light: the purple is drawn in, its strength standing for how much more than usual there is.")]
+    [SerializeField] string legendDarkMatterShort = "Dark matter (invisible, drawn in)";
+    [SerializeField] string legendVoid = "Void: almost empty space";
+    [SerializeField] string legendQuasar = "Quasar: where the light set out";
+    [Tooltip("Legend text size, as a fraction of the screen's height.")]
+    [SerializeField] float legendSize = 0.019f;
+    [Tooltip("The science notes as text, in place of the legend.")]
+    [SerializeField] bool showNotes = false;
+    [SerializeField] Color calloutColour = new Color(1f, 1f, 1f, 0.92f);
+    [Tooltip("Callout text size, as a fraction of the screen's height.")]
+    [SerializeField] float calloutSize = 0.021f;
+    [Tooltip("Arrow line width, as a fraction of the screen's height.")]
+    [SerializeField] float arrowWidth = 0.0025f;
+    [Tooltip("The one line the callouts follow, its thread drawn this much brighter.")]
+    [SerializeField] Color featuredThread = new Color(1f, 1f, 1f, 0.95f);
+
+    [Tooltip("Note text size, as a fraction of the screen's height.")]
+    [SerializeField] float noteSize = 0.018f;
+    [SerializeField] Color noteColour = new Color(1f, 1f, 1f, 0.78f);
+    [SerializeField] Color noteAccent = new Color(0.62f, 0.32f, 0.92f, 0.9f);
+    [Tooltip("Seconds each note takes to come in.")]
+    [SerializeField] float noteSeconds = 0.8f;
+    [Tooltip("Seconds the last note stays before the map counts as done.")]
+    [SerializeField] float readSeconds = 5f;
 
     [Header("Timing (seconds from the start)")]
     [SerializeField] float moveSeconds = 1.5f;
@@ -101,12 +174,31 @@ public class DarkMatterMap_NEW : MonoBehaviour
     struct Line { public float t, depth, startAt; public Image thread, gas; }
 
     readonly List<Line> _lines = new List<Line>();
-    RectTransform _panel, _root, _graph, _overlay;
+    RectTransform _panel, _root, _graph, _overlay, _front;
+    bool _frontMode;   // Place() puts new parts on _front, over the spectrum's panel
     Vector2 _panelMinFrom, _panelMaxFrom;
     Image _path, _quasar;
     RawImage _haze;
     Texture2D _hazeTex;
-    TextMeshProUGUI _quasarText, _earthText, _dmText;
+    TextMeshProUGUI _quasarText, _earthText, _dmText, _forestText, _peakText;
+    readonly List<TextMeshProUGUI> _notes = new List<TextMeshProUGUI>();
+    readonly List<Image> _noteBars = new List<Image>();
+    readonly List<float> _noteAt = new List<float>();
+
+    class Callout
+    {
+        public TextMeshProUGUI text;
+        public Image back, line, head;
+        public float at;
+    }
+    Callout _dipCall, _cloudCall, _dmCall, _voidCall;
+    readonly List<TextMeshProUGUI> _legendText = new List<TextMeshProUGUI>();
+    readonly List<Image> _legendSwatch = new List<Image>();
+    TextMeshProUGUI _legendHead;
+    float _voidT = -1f;
+    int _featured = -1;
+    LineGraphRenderer_NEW _curve;
+    static Sprite _arrowHead, _plain;
     float _clock = -1f, _quasarT;
     bool _said, _finished;
 
@@ -193,6 +285,15 @@ public class DarkMatterMap_NEW : MonoBehaviour
         _overlay.offsetMin = _overlay.offsetMax = Vector2.zero;
         _overlay.SetSiblingIndex(_panel.GetSiblingIndex());   // behind the bar, above the backdrop
 
+        // In front of the spectrum's panel: what is written or drawn over the bar itself (its two
+        // labels, the arrow to a dip). Behind it, the panel's own backing dimmed them (2 Dec).
+        _front = new GameObject("Dark matter map (over the spectrum)", typeof(RectTransform)).GetComponent<RectTransform>();
+        _front.gameObject.layer = _panel.gameObject.layer;
+        _front.SetParent(_root, false);
+        _front.anchorMin = Vector2.zero; _front.anchorMax = Vector2.one;
+        _front.offsetMin = _front.offsetMax = Vector2.zero;
+        _front.SetSiblingIndex(_panel.GetSiblingIndex() + 1);
+
         float h = _root.rect.height;
 
         // Dark matter haze, first so it is behind everything.
@@ -200,7 +301,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
         _haze = new GameObject("Dark matter", typeof(RectTransform)).AddComponent<RawImage>();
         Place(_haze.rectTransform);
         _haze.texture = _hazeTex;
-        _haze.color = new Color(darkMatterColour.r, darkMatterColour.g, darkMatterColour.b, 0f);
+        _haze.color = new Color(1f, 1f, 1f, 0f);
         _haze.raycastTarget = false;
 
         _path = MakeImage("Path", null, pathColour);
@@ -222,9 +323,69 @@ public class DarkMatterMap_NEW : MonoBehaviour
             _lines.Add(l);
         }
 
+        // (2 Dec) The void: the middle of the widest stretch with no line in it, away from the
+        // two ends, so the arrow never lands beside a line.
+        var ts = new List<float>();
+        foreach (Line ln in _lines) ts.Add(ln.t);
+        ts.Sort();
+        float gap = 0f;
+        _voidT = -1f;
+        for (int k = 1; k < ts.Count; k++)
+            if (ts[k] - ts[k - 1] > gap) { gap = ts[k] - ts[k - 1]; _voidT = (ts[k] + ts[k - 1]) * 0.5f; }
+        if (gap < minSeparation * 3f) _voidT = -1f;
+
         _quasarText = MakeText("Quasar label", quasarLabel, TextAlignmentOptions.Top, h);
         _earthText = MakeText("Earth label", earthLabel, TextAlignmentOptions.TopLeft, h);
-        _dmText = MakeText("Dark matter label", darkMatterLabel, TextAlignmentOptions.Bottom, h);
+        _dmText = MakeText("Dark matter label", darkMatterLabel, TextAlignmentOptions.Top, h);
+
+        if (callouts && _lines.Count > 0)
+        {
+            _curve = _graph.GetComponentInChildren<LineGraphRenderer_NEW>();
+            // The deepest line in the middle of the forest, clear of the densest dark matter, so
+            // the three arrows do not crowd one place.
+            float best = -1f;
+            for (int k = 0; k < _lines.Count; k++)
+            {
+                float u = _lines[k].t / Mathf.Max(0.01f, _quasarT);
+                if (u < 0.2f || u > 0.6f || Mathf.Abs(_lines[k].t - _densestT) < 0.12f) continue;
+                if (_lines[k].depth > best) { best = _lines[k].depth; _featured = k; }
+            }
+            if (_featured < 0) _featured = _lines.Count / 2;
+            Line f = _lines[_featured];
+            f.gas.rectTransform.sizeDelta *= 1.4f;
+            _lines[_featured] = f;
+            float landed = f.startAt + dropSeconds;
+            _frontMode = true;
+            _dipCall = MakeCallout(dipCallout, f.startAt, h);
+            _frontMode = false;
+            _cloudCall = MakeCallout(cloudCallout, landed + 0.3f, h);
+            _dmCall = MakeCallout(darkMatterCallout, hazeAt + hazeSeconds * 0.5f, h);
+            if (_voidT >= 0f) _voidCall = MakeCallout(voidCallout, hazeAt + hazeSeconds * 0.8f, h);
+            _dmText.text = "";   // the callout names it now
+        }
+
+        if (scienceNotes)
+        {
+            _frontMode = true;
+            _forestText = MakeText("Forest label", forestLabel, TextAlignmentOptions.Bottom, h);
+            _forestText.fontSize = noteSize * h;
+            _peakText = MakeText("Peak label", peakLabel, TextAlignmentOptions.BottomLeft, h);
+            _peakText.fontSize = noteSize * h;
+            _frontMode = false;
+            float last = dropAt + dropSpread;
+            float[] at = { pathAt + 0.4f, dropAt + dropSpread * 0.5f, hazeAt, hazeAt + hazeSeconds };
+            for (int i = 0; showNotes && i < notes.Length; i++)
+            {
+                if (string.IsNullOrEmpty(notes[i])) continue;
+                TextMeshProUGUI n = MakeText("Note " + (i + 1), notes[i], TextAlignmentOptions.TopLeft, h);
+                n.fontSize = noteSize * h;
+                n.enableWordWrapping = true;
+                _notes.Add(n);
+                _noteBars.Add(MakeImage("Note bar " + (i + 1), null, noteAccent));
+                _noteAt.Add(i < at.Length ? at[i] : last + i);
+            }
+        }
+        if (showLegend && !showNotes) BuildLegend(h);
         LayOut();
     }
 
@@ -248,6 +409,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
         }
 
         float done = hazeAt + hazeSeconds;
+        if (_noteAt.Count > 0) done = Mathf.Max(done, _noteAt[_noteAt.Count - 1] + noteSeconds + readSeconds);
         if (_clock < done) return;
         if (voiceOver != null && line != null && voiceOver.IsSaying(line) && _clock < done + maxVoiceWaitSeconds) return;
 
@@ -263,6 +425,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
         Vector2 a = _root.InverseTransformPoint(_corners[0]), b = _root.InverseTransformPoint(_corners[2]);
         float x0 = (a.x - r.xMin) / r.width, x1 = (b.x - r.xMin) / r.width;
         float barBottom = (a.y - r.yMin) / r.height;
+        float barTop = (b.y - r.yMin) / r.height;
         float h = r.height;
 
         float pathK = Fade(pathAt, 1f);
@@ -282,21 +445,314 @@ public class DarkMatterMap_NEW : MonoBehaviour
         _haze.rectTransform.anchorMin = new Vector2(x0, pathY - hazeHalfHeight);
         _haze.rectTransform.anchorMax = new Vector2(Mathf.Lerp(x0, x1, _hazeWidthT), pathY + hazeHalfHeight);
         _haze.rectTransform.offsetMin = _haze.rectTransform.offsetMax = Vector2.zero;
-        _haze.color = WithAlpha(darkMatterColour, hazeK);
-        SetPoint(_dmText.rectTransform, new Vector2(Mathf.Lerp(x0, x1, _densestT), pathY + hazeHalfHeight + 0.005f));
+        _haze.color = new Color(1f, 1f, 1f, darkMatterOpacity * hazeK);
+        // Under the path, where no thread runs.
+        SetPoint(_dmText.rectTransform, new Vector2(Mathf.Lerp(x0, x1, _densestT), pathY - hazeHalfHeight * 0.55f));
         _dmText.color = WithAlpha(labelColour, hazeK);
 
-        foreach (Line l in _lines)
+        if (scienceNotes) LayOutNotes(x0, x1, xq, barTop, h, r.width);
+        LayOutLegend(x1, xq, h, r.width);
+        if (_dipCall != null) LayOutCallouts(x0, x1, barBottom, barTop, r);
+
+        for (int li = 0; li < _lines.Count; li++)
         {
+            Line l = _lines[li];
+            bool featured = li == _featured;
             float x = Mathf.Lerp(x0, x1, l.t);
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_clock - l.startAt) / dropSeconds));
             float yEnd = Mathf.Lerp(barBottom, pathY, k);
-            SetSpan(l.thread.rectTransform, new Vector2(x, yEnd), new Vector2(x, barBottom), threadWidth * h, 0f);
-            l.thread.color = WithAlpha(threadColour, k > 0f ? 1f : 0f);
+            SetSpan(l.thread.rectTransform, new Vector2(x, yEnd), new Vector2(x, barBottom), threadWidth * h * (featured ? 1.6f : 1f), 0f);
+            l.thread.color = WithAlpha(featured ? featuredThread : threadColour, k > 0f ? 1f : 0f);
             SetPoint(l.gas.rectTransform, new Vector2(x, pathY));
             float g = Mathf.Clamp01((_clock - l.startAt - dropSeconds * 0.8f) / 0.4f);
             l.gas.color = WithAlpha(gasColour, g);
             l.gas.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.4f, 1f, g);
+        }
+    }
+
+    /// <summary>
+    /// The two labels on the spectrum, and the notes in a column right of the quasar, under the
+    /// spectrum's plain continuum: the space the map otherwise leaves empty. If the quasar sits
+    /// too far right for a column, the notes go in a row under the path instead.
+    /// </summary>
+    void LayOutNotes(float x0, float x1, float xq, float barTop, float h, float w)
+    {
+        float labelK = Fade(pathAt, 1f);
+        SetPoint(_forestText.rectTransform, new Vector2(Mathf.Lerp(x0, xq, 0.5f), barTop + 0.008f));
+        _forestText.color = WithAlpha(noteColour, labelK);
+        SetPoint(_peakText.rectTransform, new Vector2(xq + 0.012f, barTop + 0.008f));
+        _peakText.color = WithAlpha(noteColour, labelK);
+
+        const float gap = 0.035f, bar = 0.004f;
+        float colX = xq + gap, colW = Mathf.Max(x1, 0.94f) - colX;
+        bool column = colW >= 0.18f;
+        float y = pathY + hazeHalfHeight;
+        if (!column) { colX = x0; colW = (x1 - x0) / Mathf.Max(1, _notes.Count); y = pathY - hazeHalfHeight - 0.02f; }
+
+        for (int i = 0; i < _notes.Count; i++)
+        {
+            TextMeshProUGUI n = _notes[i];
+            float k = Fade(_noteAt[i], noteSeconds);
+            float x = column ? colX : colX + colW * i;
+            float wide = (colW - (column ? 0f : 0.015f)) * w - bar * w * 3f;
+            Vector2 size = n.GetPreferredValues(n.text, wide, 0f);
+            float tall = size.y / h;
+
+            var rt = n.rectTransform;
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchorMin = rt.anchorMax = new Vector2(x + bar * 3f, y);
+            rt.anchoredPosition = new Vector2(0f, (1f - k) * -0.01f * h);   // rises a little as it comes in
+            rt.sizeDelta = new Vector2(wide, size.y);
+            n.color = WithAlpha(noteColour, k);
+
+            Image accent = _noteBars[i];
+            SetSpan(accent.rectTransform, new Vector2(x + bar * 0.5f, y - tall), new Vector2(x + bar * 0.5f, y), bar * w, 0f);
+            accent.color = WithAlpha(noteAccent, k);
+
+            if (column) y -= tall + 0.03f;
+        }
+    }
+
+    /// <summary>
+    /// The three arrows. Labels sit in clear space: the dip's below the bar to the left of its
+    /// thread, the cloud's under the path, the dark matter's under the haze; each arrow runs from
+    /// the label's edge to its target, stopping just short of it.
+    /// </summary>
+    void LayOutCallouts(float x0, float x1, float barBottom, float barTop, Rect r)
+    {
+        Line f = _lines[_featured];
+        float x = Mathf.Lerp(x0, x1, f.t);
+
+        // The dip as drawn, else the foot of the bar under the line.
+        Vector2 dip = new Vector2(x, barBottom + 0.02f);
+        if (_curve != null && _curve.LowestNear(f.t, 0.004f, out Vector3 world))
+        {
+            Vector2 local = _root.InverseTransformPoint(world);
+            dip = new Vector2((local.x - r.xMin) / r.width, (local.y - r.yMin) / r.height);
+        }
+        float side = f.t < 0.5f ? 1f : -1f;   // labels lean towards the middle of the screen
+        float mid = (barBottom + pathY) * 0.5f;
+        PlaceCallout(_dipCall, new Vector2(x + side * 0.07f, mid + 0.04f), dip, r);
+
+        // Under the haze, one row: each label below its target, then pushed apart so none overlap,
+        // and kept between Earth and the quasar.
+        float y = pathY - hazeHalfHeight - 0.035f;
+        float xd = Mathf.Lerp(x0, x1, _densestT);
+        float xq = Mathf.Lerp(x0, x1, _quasarT);
+        var row = new List<KeyValuePair<Callout, Vector2>>   // callout, (target x, target y)
+        {
+            new KeyValuePair<Callout, Vector2>(_cloudCall, new Vector2(x, pathY)),
+            new KeyValuePair<Callout, Vector2>(_dmCall, new Vector2(xd, pathY - hazeHalfHeight * 0.3f)),
+        };
+        if (_voidCall != null) row.Add(new KeyValuePair<Callout, Vector2>(_voidCall, new Vector2(Mathf.Lerp(x0, x1, _voidT), pathY - hazeHalfHeight * 0.2f)));
+        row.Sort((p, q) => p.Value.x.CompareTo(q.Value.x));
+        var xs = new float[row.Count];
+        var ws = new float[row.Count];
+        for (int i = 0; i < row.Count; i++)
+        {
+            ws[i] = (row[i].Key.text.GetPreferredValues(row[i].Key.text.text).x + calloutSize * r.height * 1.6f) / r.width;
+            xs[i] = row[i].Value.x;
+            if (i > 0) xs[i] = Mathf.Max(xs[i], xs[i - 1] + (ws[i - 1] + ws[i]) * 0.5f);
+        }
+        float over = xs[row.Count - 1] + ws[row.Count - 1] * 0.5f - xq;
+        if (over > 0f) for (int i = 0; i < row.Count; i++) xs[i] -= over;
+        for (int i = 1; i < row.Count; i++) xs[i] = Mathf.Max(xs[i], xs[i - 1] + (ws[i - 1] + ws[i]) * 0.5f);
+        for (int i = 0; i < row.Count; i++) PlaceCallout(row[i].Key, new Vector2(xs[i], y), row[i].Value, r);
+    }
+
+    void PlaceCallout(Callout c, Vector2 labelAt, Vector2 target, Rect r)
+    {
+        float k = Fade(c.at, 0.6f);
+        float w = r.width, h = r.height;
+
+        Vector2 size = c.text.GetPreferredValues(c.text.text);
+        var rt = c.text.rectTransform;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchorMin = rt.anchorMax = labelAt;
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = size;
+        c.text.color = WithAlpha(calloutColour, k);
+
+        var bk = c.back.rectTransform;
+        bk.anchorMin = bk.anchorMax = labelAt;
+        bk.pivot = new Vector2(0.5f, 0.5f);
+        bk.anchoredPosition = Vector2.zero;
+        bk.sizeDelta = size + new Vector2(0.6f, 0.35f) * calloutSize * h;
+        c.back.color = new Color(0f, 0f, 0f, 0.6f * k);
+
+        // From the label's edge facing the target, to just short of the target, in canvas units.
+        Vector2 labelPx = new Vector2(labelAt.x * w, labelAt.y * h), targetPx = new Vector2(target.x * w, target.y * h);
+        Vector2 half = bk.sizeDelta * 0.5f;
+        Vector2 d = targetPx - labelPx;
+        float sx = Mathf.Abs(d.x) > 1e-3f ? half.x / Mathf.Abs(d.x) : float.MaxValue;
+        float sy = Mathf.Abs(d.y) > 1e-3f ? half.y / Mathf.Abs(d.y) : float.MaxValue;
+        Vector2 startPx = labelPx + d * Mathf.Min(1f, Mathf.Min(sx, sy));
+        Vector2 dir = (targetPx - startPx).normalized;
+        float len = Mathf.Max(0f, (targetPx - startPx).magnitude - 0.008f * h);
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        float grow = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_clock - c.at) / 0.5f));   // the arrow draws out
+
+        var lr = c.line.rectTransform;
+        lr.anchorMin = lr.anchorMax = new Vector2(startPx.x / w, startPx.y / h);
+        lr.pivot = new Vector2(0f, 0.5f);
+        lr.anchoredPosition = Vector2.zero;
+        lr.sizeDelta = new Vector2(len * grow, arrowWidth * h);
+        lr.localRotation = Quaternion.Euler(0f, 0f, angle);
+        c.line.color = WithAlpha(calloutColour, k);
+
+        Vector2 tipPx = startPx + dir * len * grow;
+        var hr = c.head.rectTransform;
+        hr.anchorMin = hr.anchorMax = new Vector2(tipPx.x / w, tipPx.y / h);
+        hr.pivot = new Vector2(1f, 0.5f);
+        hr.anchoredPosition = Vector2.zero;
+        hr.sizeDelta = Vector2.one * arrowWidth * h * 5f;
+        hr.localRotation = Quaternion.Euler(0f, 0f, angle);
+        c.head.color = WithAlpha(calloutColour, k);
+    }
+
+    class LegendRow { public TextMeshProUGUI text; public Image[] marks; public Vector2[] sizes; public float at, seconds; }
+    readonly List<LegendRow> _legend = new List<LegendRow>();
+
+    /// <summary>
+    /// The key, right of the quasar: a mark drawn as it is in the picture beside each name. Rows
+    /// come in as their things appear (the line and the gas with the threads, the dark matter
+    /// and the voids with the haze).
+    /// </summary>
+    void BuildLegend(float h)
+    {
+        _legendHead = MakeText("Legend title", legendTitle, TextAlignmentOptions.Left, h);
+        _legendHead.fontSize = legendSize * h * 1.15f;
+        float line = Mathf.Max(dropAt, 0f), haze = hazeAt;
+        AddRow(legendLine, line, 0.6f, h,
+               new KeyValuePair<Image, Vector2>(Key("Key line", null, Color.white), new Vector2(threadWidth * 1.6f, 0.034f)));
+        AddRow(legendGas, line + 0.4f, 0.6f, h,
+               new KeyValuePair<Image, Vector2>(Key("Key gas", Soft, gasColour), Vector2.one * gasSize.y));
+        AddRow(legendDarkMatterShort, haze, hazeSeconds, h,
+               new KeyValuePair<Image, Vector2>(Key("Key dark matter glow", Soft, darkMatterMid), Vector2.one * 0.05f),
+               new KeyValuePair<Image, Vector2>(Key("Key dark matter", Soft, darkMatterCore), Vector2.one * 0.03f));
+        AddRow(legendVoid, haze + hazeSeconds * 0.5f, hazeSeconds, h,
+               new KeyValuePair<Image, Vector2>(Key("Key void edge", Plain, new Color(1f, 1f, 1f, 0.35f)), Vector2.one * 0.03f),
+               new KeyValuePair<Image, Vector2>(Key("Key void", Plain, Color.black), Vector2.one * 0.026f));
+        AddRow(legendQuasar, pathAt, 1f, h,
+               new KeyValuePair<Image, Vector2>(Key("Key quasar", Soft, quasarColour), Vector2.one * gasSize.y * 1.3f));
+    }
+
+    void AddRow(string text, float at, float seconds, float h, params KeyValuePair<Image, Vector2>[] marks)
+    {
+        if (string.IsNullOrEmpty(text)) { foreach (var m in marks) Destroy(m.Key.gameObject); return; }
+        var row = new LegendRow { at = at, seconds = seconds, marks = new Image[marks.Length], sizes = new Vector2[marks.Length] };
+        for (int i = 0; i < marks.Length; i++) { row.marks[i] = marks[i].Key; row.sizes[i] = marks[i].Value; }
+        row.text = MakeText("Key: " + text, text, TextAlignmentOptions.Left, h);
+        row.text.fontSize = legendSize * h;
+        _legend.Add(row);
+    }
+
+    void LayOutLegend(float x1, float xq, float h, float w)
+    {
+        if (_legendHead == null) return;
+        float colX = xq + 0.045f, y = pathY + hazeHalfHeight;
+        float step = legendSize * 2.6f;
+        float markX = colX + 0.018f, textX = colX + 0.042f;
+
+        var hr = _legendHead.rectTransform;
+        hr.pivot = new Vector2(0f, 0.5f);
+        hr.anchorMin = hr.anchorMax = new Vector2(colX, y);
+        hr.anchoredPosition = Vector2.zero;
+        _legendHead.color = WithAlpha(labelColour, Fade(pathAt, 1f));
+        y -= step * 1.2f;
+
+        foreach (LegendRow row in _legend)
+        {
+            float k = Fade(row.at, row.seconds);
+            for (int i = 0; i < row.marks.Length; i++)
+            {
+                var rt = row.marks[i].rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(markX, y);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = row.sizes[i] * h;
+            }
+            for (int i = 0; i < row.marks.Length; i++)
+                row.marks[i].color = WithAlpha(_legendColour.TryGetValue(row.marks[i], out Color bc) ? bc : Color.white, k);
+            // Wrapped inside the screen's edge (2 Dec: a long line ran off it).
+            var tr = row.text.rectTransform;
+            float wide = Mathf.Max(0.05f, 0.97f - textX) * w;
+            row.text.enableWordWrapping = true;
+            Vector2 size = row.text.GetPreferredValues(row.text.text, wide, 0f);
+            tr.pivot = new Vector2(0f, 0.5f);
+            tr.anchorMin = tr.anchorMax = new Vector2(textX, y);
+            tr.anchoredPosition = Vector2.zero;
+            tr.sizeDelta = new Vector2(wide, size.y);
+            row.text.color = WithAlpha(labelColour, k);
+            y -= Mathf.Max(step, size.y / h + legendSize * 1.2f);
+        }
+    }
+
+    readonly Dictionary<Image, Color> _legendColour = new Dictionary<Image, Color>();
+
+    /// <summary>A legend mark, its colour kept for the fade-in (MakeImage starts it clear).</summary>
+    Image Key(string name, Sprite sprite, Color colour)
+    {
+        Image img = MakeImage(name, sprite, colour);
+        _legendColour[img] = colour;
+        return img;
+    }
+
+    Callout MakeCallout(string text, float at, float h)
+    {
+        var c = new Callout { at = at };
+        c.back = MakeImage(text + " backing", Plain, Color.clear);
+        c.line = MakeImage(text + " arrow", Plain, calloutColour);
+        c.head = MakeImage(text + " arrow head", ArrowHead, calloutColour);
+        c.text = MakeText(text + " callout", text, TextAlignmentOptions.Center, h);
+        c.text.fontSize = calloutSize * h;
+        return c;
+    }
+
+    /// <summary>A rounded dark backing for callout text.</summary>
+    static Sprite Plain
+    {
+        get
+        {
+            if (_plain != null) return _plain;
+            const int S = 32;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Callout backing" };
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = Mathf.Max(0f, Mathf.Abs(x - (S - 1) * 0.5f) - S * 0.25f), dy = Mathf.Max(0f, Mathf.Abs(y - (S - 1) * 0.5f) - S * 0.25f);
+                    float v = Mathf.Clamp01((S * 0.25f - Mathf.Sqrt(dx * dx + dy * dy)) / 1.5f);
+                    px[y * S + x] = new Color32(255, 255, 255, (byte)(v * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _plain = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(10, 10, 10, 10));
+            return _plain;
+        }
+    }
+
+    /// <summary>A triangle pointing along +x, its tip at the right edge.</summary>
+    static Sprite ArrowHead
+    {
+        get
+        {
+            if (_arrowHead != null) return _arrowHead;
+            const int S = 32;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Arrow head" };
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float u = (x + 0.5f) / S, v = Mathf.Abs((y + 0.5f) / S - 0.5f) * 2f;   // v 0 on the axis
+                    float inside = (1f - u) * 0.9f - v;                                   // edge where v = 0.9 (1 - u)
+                    float a = Mathf.Clamp01(inside * S * 0.5f + 0.5f);
+                    px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _arrowHead = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(1f, 0.5f));
+            return _arrowHead;
         }
     }
 
@@ -340,9 +796,34 @@ public class DarkMatterMap_NEW : MonoBehaviour
                 s += raw[j] * wgt; ws += wgt;
             }
             dens[x] = s / ws;
-            if (dens[x] > max) { max = dens[x]; _densestT = x / (float)(W - 1) * wFrac; }
         }
-        for (int x = 0; x < W; x++) dens[x] /= max;
+
+        // (2 Dec) Relative to the mean at each distance, not absolute. The forest thickens
+        // towards the quasar for every sightline: the universe was denser all over then, and its
+        // gas less ionised. Drawn as it was, the haze swelled near the quasar and the map said
+        // the dark matter was there; what the map can honestly show is where there is more than
+        // usual for that distance, and less (the voids).
+        float tSigma = W * 0.15f;
+        int tRad = Mathf.CeilToInt(tSigma * 2.5f);
+        var trend = new float[W];
+        for (int x = 0; x < W; x++)
+        {
+            float s = 0f, ws = 0f;
+            for (int d = -tRad; d <= tRad; d++)
+            {
+                int j = x + d; if (j < 0 || j >= W) continue;
+                float wgt = Mathf.Exp(-0.5f * d * d / (tSigma * tSigma));
+                s += dens[j] * wgt; ws += wgt;
+            }
+            trend[x] = s / ws;
+        }
+        int margin = Mathf.RoundToInt(W * 0.05f);
+        for (int x = 0; x < W; x++)
+        {
+            dens[x] = Mathf.Max(0f, dens[x] / Mathf.Max(trend[x], 1e-4f) - 0.55f);   // above about half the mean
+            if (x > margin && x < W - margin && dens[x] > max) { max = dens[x]; _densestT = x / (float)(W - 1) * wFrac; }
+        }
+        for (int x = 0; x < W; x++) dens[x] = Mathf.Clamp01(dens[x] / max);
 
         // Knots: local peaks of the density, kept apart.
         var knots = new List<Vector2>();   // x, strength
@@ -357,48 +838,143 @@ public class DarkMatterMap_NEW : MonoBehaviour
                 knots.Add(new Vector2(x, dens[x]));
             }
 
+        // (2 Dec) A cosmic web: knots joined by filaments, voids between, the light's path straight
+        // through it. Where the path crosses the web is where its lines are: a knot sits on the
+        // path at each dense stretch (from the data), and the rest of the web (off the path, above
+        // and below) is drawn, not measured. No filament is let cross the path where the data says
+        // there is little: there the path runs through a void.
         var rng = new System.Random(1216);
         var img = new float[W * H];
         float cy = (H - 1) * 0.5f;
 
+        var nodes = new List<Vector3>();   // x, y, strength
+        foreach (Vector2 kn in knots)
+            nodes.Add(new Vector3(kn.x, cy + ((float)rng.NextDouble() * 2f - 1f) * H * 0.06f, kn.y));
+        int extra = Mathf.Max(8, Mathf.RoundToInt(W / (float)H * 5f));
+        for (int i = 0; i < extra * 4 && nodes.Count < knots.Count + extra; i++)
+        {
+            float x = (float)rng.NextDouble() * W;
+            float above = rng.NextDouble() < 0.5 ? -1f : 1f;
+            float y = cy + above * H * (0.25f + 0.22f * (float)rng.NextDouble());
+            bool clear = true;
+            foreach (Vector3 nd in nodes) if ((new Vector2(nd.x, nd.y) - new Vector2(x, y)).magnitude < H * 0.28f) { clear = false; break; }
+            if (clear) nodes.Add(new Vector3(x, y, 0.35f + 0.45f * (float)rng.NextDouble()));
+        }
+
+        float strandW = H * 0.035f;
+        var joined = new HashSet<long>();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            // Each node to its nearest three.
+            var near = new List<KeyValuePair<float, int>>();
+            for (int j = 0; j < nodes.Count; j++)
+                if (j != i) near.Add(new KeyValuePair<float, int>((new Vector2(nodes[i].x - nodes[j].x, (nodes[i].y - nodes[j].y) * 1.5f)).sqrMagnitude, j));
+            near.Sort((p, q) => p.Key.CompareTo(q.Key));
+            for (int m = 0; m < Mathf.Min(3, near.Count); m++)
+            {
+                int j = near[m].Value;
+                long key = (long)Mathf.Min(i, j) * 100000 + Mathf.Max(i, j);
+                if (!joined.Add(key)) continue;
+                Vector3 a = nodes[i], b = nodes[j];
+                // Does it cross the path, and where? Not through a void.
+                if ((a.y - cy) * (b.y - cy) < 0f)
+                {
+                    float u = (cy - a.y) / (b.y - a.y);
+                    int xc = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(a.x, b.x, u)), 0, W - 1);
+                    if (dens[xc] < 0.3f) continue;
+                }
+                float st = Mathf.Min(a.z, b.z);
+                Stroke(img, W, H, new Vector2(a.x, a.y), new Vector2(b.x, b.y), strandW * (0.5f + 0.7f * st), 0.35f + 0.45f * st);
+            }
+        }
+        // The knots: round and bright, the densest the brightest.
+        foreach (Vector3 nd in nodes)
+            Blob(img, W, H, new Vector2(nd.x, nd.y), strandW * (1.2f + 1.6f * nd.z), 0.4f + 0.7f * nd.z);
+        // A faint sheet along the path where the data is dense, so the lines' crowding still shows.
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
-                float dy = (y - cy) / (H * 0.2f);
-                img[y * W + x] = 0.55f * dens[x] * Mathf.Exp(-0.5f * dy * dy);
+                float dy = (y - cy) / (H * 0.08f);
+                img[y * W + x] += 0.3f * dens[x] * Mathf.Exp(-0.5f * dy * dy);
             }
 
-        float strandW = W * 0.018f;
-        Vector2 prevEnd = Vector2.zero; bool hasPrev = false;
-        foreach (Vector2 kn in knots)
-        {
-            float ang = ((float)rng.NextDouble() * 2f - 1f) * 40f * Mathf.Deg2Rad;
-            float len = (0.4f + 0.6f * kn.y) * H * 0.5f;
-            Vector2 dir = new Vector2(Mathf.Sin(ang), Mathf.Cos(ang));
-            Vector2 c = new Vector2(kn.x, cy);
-            Stroke(img, W, H, c - dir * len, c + dir * len, strandW * (0.6f + 0.6f * kn.y), 0.75f * kn.y);
-
-            // A faint arc to the last knot, above or below the path.
-            Vector2 end = c + dir * len * (rng.NextDouble() < 0.5 ? -0.7f : 0.7f);
-            if (hasPrev) Stroke(img, W, H, prevEnd, end, strandW * 0.6f, 0.3f * kn.y);
-            prevEnd = end; hasPrev = true;
-        }
-
+        // Like the hydrogen clouds: violet at the core, through deep purple, to black at the edge,
+        // the whole of it broken up by soft noise so it reads as gas, not a smudge. Alpha blended:
+        // the black outskirts darken whatever is behind; nothing here is brighter than its colour.
         var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Dark matter haze" };
         var px = new Color32[W * H];
+        float aspect = W / (float)H;
         for (int y = 0; y < H; y++)
         {
             float edge = Mathf.Clamp01(Mathf.Min(y, H - 1 - y) / (H * 0.12f));   // no hard top or bottom
             for (int x = 0; x < W; x++)
             {
                 float xe = Mathf.Clamp01(Mathf.Min(x, W - 1 - x) / (W * 0.03f));
-                float v = Mathf.Pow(Mathf.Clamp01(img[y * W + x]), 0.8f) * edge * xe;
-                px[y * W + x] = new Color32(255, 255, 255, (byte)(v * 255f));
+                float u = x / (float)W * aspect * 3f, v0 = y / (float)H * 3f;
+                float noise = Fbm(u, v0);                                    // 0..1, about 0.5
+                float fine = Fbm(u * 3.1f + 7.3f, v0 * 3.1f + 2.1f);
+                float d = img[y * W + x];
+                d = float.IsNaN(d) ? 0f : Mathf.Clamp01(d);
+                d *= Mathf.Lerp(1f, 0.35f + 1.3f * noise, darkMatterNoise);       // eroded, clumpy
+                d *= Mathf.Lerp(1f, 0.75f + 0.5f * fine, darkMatterNoise);
+                d = Mathf.Clamp01(d) * edge * xe;
+
+                // Colour by density: edge (black) -> mid (deep purple) -> core (violet).
+                Color c = d < 0.45f
+                    ? Color.Lerp(darkMatterEdge, darkMatterMid, Mathf.SmoothStep(0f, 1f, d / 0.45f))
+                    : Color.Lerp(darkMatterMid, darkMatterCore, Mathf.SmoothStep(0f, 1f, (d - 0.45f) / 0.55f));
+                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d / 0.3f));   // the black reaches out further than the colour
+                px[y * W + x] = new Color32((byte)(c.r * 255f), (byte)(c.g * 255f), (byte)(c.b * 255f), (byte)(alpha * 255f));
             }
         }
         tex.SetPixels32(px);
         tex.Apply(false, true);
         return tex;
+    }
+
+    static float Hash(int x, int y)
+    {
+        unchecked
+        {
+            int h = x * 374761393 + y * 668265263 + 1216;
+            h = (h ^ (h >> 13)) * 1274126177;
+            return ((h ^ (h >> 16)) & 0xffff) / 65535f;
+        }
+    }
+
+    static float ValueNoise(float x, float y)
+    {
+        int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+        float fx = x - ix, fy = y - iy;
+        fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+        float a = Mathf.Lerp(Hash(ix, iy), Hash(ix + 1, iy), fx);
+        float b = Mathf.Lerp(Hash(ix, iy + 1), Hash(ix + 1, iy + 1), fx);
+        return Mathf.Lerp(a, b, fy);
+    }
+
+    /// <summary>Four octaves of value noise, 0..1. Fixed, so every run and wall copy is the same.</summary>
+    static float Fbm(float x, float y)
+    {
+        float s = 0f, amp = 0.5f, norm = 0f;
+        for (int o = 0; o < 4; o++)
+        {
+            s += amp * ValueNoise(x, y); norm += amp;
+            x = x * 2.03f + 17.1f; y = y * 2.03f + 9.7f; amp *= 0.5f;
+        }
+        return s / norm;
+    }
+
+    /// <summary>A soft round spot at c, added into img: gaussian, radius r.</summary>
+    static void Blob(float[] img, int W, int H, Vector2 c, float r, float amount)
+    {
+        int x0 = Mathf.Max(0, Mathf.FloorToInt(c.x - r * 3f)), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(c.x + r * 3f));
+        int y0 = Mathf.Max(0, Mathf.FloorToInt(c.y - r * 3f)), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(c.y + r * 3f));
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float d = (new Vector2(x, y) - c).magnitude / Mathf.Max(r, 1e-3f);
+                img[y * W + x] += amount * Mathf.Exp(-0.5f * d * d);
+            }
     }
 
     /// <summary>A soft line from a to b, added into img: gaussian across it, fading at its ends.</summary>
@@ -413,7 +989,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
                 Vector2 p = new Vector2(x, y) - a;
                 float u = Mathf.Clamp01(Vector2.Dot(p, ab) / len2);
                 float d = (p - ab * u).magnitude / width;
-                float ends = Mathf.Sin(u * Mathf.PI);
+                float ends = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(u * Mathf.PI)), 0.35f);   // sin(pi) is a hair below 0 in floats: pow of it was NaN, drawn as black shapes   // full along its length, soft only at the very ends
                 img[y * W + x] += amount * Mathf.Exp(-0.5f * d * d) * ends;
             }
     }
@@ -427,7 +1003,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
     void Place(RectTransform rt)
     {
         rt.gameObject.layer = _overlay.gameObject.layer;
-        rt.SetParent(_overlay, false);
+        rt.SetParent(_frontMode && _front != null ? _front : _overlay, false);
     }
 
     Image MakeImage(string name, Sprite sprite, Color colour)
@@ -451,7 +1027,9 @@ public class DarkMatterMap_NEW : MonoBehaviour
         tmp.raycastTarget = false;
         tmp.color = WithAlpha(labelColour, 0f);
         tmp.rectTransform.sizeDelta = new Vector2(labelSize * h * 12f, labelSize * h * 1.5f);
+        tmp.rectTransform.sizeDelta = new Vector2(labelSize * h * 24f, labelSize * h * 1.5f);
         tmp.rectTransform.pivot = align == TextAlignmentOptions.TopLeft ? new Vector2(0f, 1f)
+                                : align == TextAlignmentOptions.BottomLeft ? new Vector2(0f, 0f)
                                 : align == TextAlignmentOptions.Bottom ? new Vector2(0.5f, 0f)
                                 : new Vector2(0.5f, 1f);
         return tmp;
@@ -499,7 +1077,11 @@ public class DarkMatterMap_NEW : MonoBehaviour
     void OnDisable()
     {
         if (_overlay != null) Destroy(_overlay.gameObject);
+        if (_front != null) Destroy(_front.gameObject);
         if (_hazeTex != null) Destroy(_hazeTex);
         _lines.Clear();
+        _notes.Clear(); _noteBars.Clear(); _noteAt.Clear();
+        _legend.Clear(); _legendColour.Clear(); _legendHead = null;
+        _dipCall = _cloudCall = _dmCall = _voidCall = null;
     }
 }

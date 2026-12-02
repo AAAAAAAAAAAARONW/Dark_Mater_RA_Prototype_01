@@ -125,6 +125,11 @@ public class CelestialBody_NEW : MonoBehaviour
     [Tooltip("Seen with the Sun behind it, the air scatters sunlight forward round the limb: a " +
              "thin bright edge on the Sun's side, in the sunset colour. Only with air, and not on Earth, whose night side the arrival is tuned on. 0 = off.")]
     [Range(0f, 4f)] [SerializeField] float backlight = 1.2f;
+    [Tooltip("Air When Small: while the planet is small on the screen its air is widened so the band at " +
+             "the limb is at least this many pixels across, instead of hidden until the planet is 24 pixels " +
+             "in radius. 0 = off, as it was (the credits). Tools > Journey NEW > Solar System > Planet Air " +
+             "for the Journey turns it on in the open scene.")]
+    [Range(0f, 8f)] [SerializeField] float airMinPixels = 0f;
 
     [Header("Art light (not on Earth)")]
     [Tooltip("How far the light falls as an illustration's would rather than from where the Sun is: 0 the " +
@@ -507,6 +512,7 @@ public class CelestialBody_NEW : MonoBehaviour
             _air.SetColor("_Scatter", scattering);
             _air.SetColor("_Sunset", sunset);
             _air.SetFloat("_Strength", airStrength);
+            _air.SetFloat("_MinBand", airMinPixels);
             _air.SetFloat("_Forward", kind != Kind.Earth ? backlight * 0.4f : 0f);
         }
     }

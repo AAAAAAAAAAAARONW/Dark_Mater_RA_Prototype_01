@@ -117,8 +117,10 @@ public class CreditsRoll_NEW : MonoBehaviour
     [TextArea(1, 3)] [SerializeField] string closingLine = "";
 
     [Tooltip("Small, under the closing line: what was used by permission and whose it is. One per line.")]
-    [TextArea(1, 4)] [SerializeField] string acknowledgements =
-        "Magellan telescope model courtesy of Las Campanas Observatory (LCO)";
+    [TextArea(1, 6)] [SerializeField] string acknowledgements =
+        "Magellan telescope model courtesy of Las Campanas Observatory (LCO)\n" +
+        "Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, " +
+        "provided under COPERNICUS by the European Union and ESA";
 
     [Header("Last words")]
     [Tooltip("After the end card, in its place, a line at a time: where the piece was made, and on out. Empty = none.")]

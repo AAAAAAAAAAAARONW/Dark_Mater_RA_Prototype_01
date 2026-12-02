@@ -70,7 +70,7 @@ public class TutorialDiscOrbit_NEW : MonoBehaviour, TutorialTravel_NEW.IPath
 
     [Header("The departure")]
     [Tooltip("How steeply the light leaves, in degrees out of the disc's plane. As steep as the camera is " +
-             "tilted down from the look (FirstPersonLookRig_NEW's followTilt, 12), so that looking back later " +
+             "tilted down from the look (FirstPersonLookRig_NEW.FollowTilt, 0 when the view centres ahead), so that looking back later " +
              "is one turn of the stick, and puts the quasar in the middle of the view.")]
     [Range(0f, 45f)] [SerializeField] float launchElevation = 12f;
 

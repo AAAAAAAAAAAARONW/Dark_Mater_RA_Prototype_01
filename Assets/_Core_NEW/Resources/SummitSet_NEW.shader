@@ -23,6 +23,19 @@ Shader "Custom/SummitSet_NEW"
     // pair (_Slope). The colour multiplies the albedo (times _DetailGain, so a texture of
     // middling brightness leaves it about as it was), the normal shapes the moon on it.
     //
+    // Reflections (_Reflect, 1 Dec): the night sky (_SkyCube, rendered once from the sky the
+    // summit wears) mirrored about the surface, straight on and at a slant (_ReflectEdge),
+    // sharp or blurred by its mips (_ReflectBlur) - the mirrors, the aluminium, the panels.
+    // Vertex colour's alpha (with _VertexColors) is how much the moon reaches: the ground's
+    // shadows, baked.
+    //
+    // (2 Dec) The light of the journey's own beam (_SummitBeamPos, _SummitBeamColor: globals set
+    // every frame by EarthSummit_NEW while it runs through the telescope; xyz where its head is,
+    // w its reach, world): a moving light, so the truss and the mirror cell are lit as it passes.
+    // Highlights (_Spec, _Gloss): from the slot's light and the beam, so paint and bare metal
+    // read apart. With _VertexColors, the telescope's baked occlusion darkens its hollows
+    // (rgb) and keeps the slot's light out of them (alpha), as on the ground.
+    //
     // Distances are in km (_KmToWorld, set every frame: the world grows round them on the
     // way down), so the haze is the same at any scale. In Resources so a build has it.
 
@@ -62,9 +75,16 @@ Shader "Custom/SummitSet_NEW"
         _SlopeGain ("Slope colour, times", Float) = 2
         _SlopeFrom ("Steep below this much up", Range(0, 1)) = 0.82
         _BumpStrength ("Normal maps, how much", Range(0, 2)) = 1
+        [NoScaleOffset] _SkyCube ("The night sky, for reflections", Cube) = "black" {}
+        _Reflect ("Reflection, straight on", Range(0, 1)) = 0
+        _ReflectEdge ("Reflection, at a slant", Range(0, 1)) = 0
+        _ReflectBlur ("Reflection, blur (mip)", Range(0, 8)) = 0
+        _ReflectTint ("Reflection, tint", Color) = (1, 1, 1, 1)
         _MacroOn ("Broad patches of the slope texture everywhere", Float) = 0
         _MacroScale ("Their repeat, times the detail's", Float) = 0.04
         _MacroMix ("How much of them", Range(0, 1)) = 0.45
+        _Spec ("Highlights, how much", Range(0, 2)) = 0
+        _Gloss ("Highlights, how sharp", Range(2, 256)) = 24
     }
 
     SubShader
@@ -76,14 +96,20 @@ Shader "Custom/SummitSet_NEW"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.0
             #include "UnityCG.cginc"
 
             float4 _Albedo, _MoonDir, _MoonColor, _GlowDir, _GlowColor, _Ambient, _HazeColor, _Rim, _Emission;
             float _HazeKm, _HazeOn, _KmToWorld, _GroundOn, _GroundExposure, _CityGlow;
             float _VertexColors, _Grain, _GrainScale, _MoonOnNight;
             sampler2D _GroundMap, _Detail, _DetailNormal, _Slope, _SlopeNormal;
+            samplerCUBE _SkyCube;
+            float _Reflect, _ReflectEdge, _ReflectBlur;
+            float4 _ReflectTint;
             float _DetailOn, _SlopeOn, _DetailScale, _DetailFar, _DetailGain, _DetailStrength;
             float _SlopeScale, _SlopeGain, _SlopeFrom, _BumpStrength, _MacroOn, _MacroScale, _MacroMix;
+            float _Spec, _Gloss;
+            float4 _SummitBeamPos, _SummitBeamColor;   // globals, not properties: zero when nothing sets them
 
             struct v2f
             {
@@ -173,7 +199,8 @@ Shader "Custom/SummitSet_NEW"
                     detailLight = dot(c, float3(0.299, 0.587, 0.114));
                     n = normalize(UnityObjectToWorldNormal(bent));
                 }
-                if (_VertexColors > 0.5) albedo *= i.colour.rgb * 2.0;
+                float shade = 1.0;
+                if (_VertexColors > 0.5) { albedo *= i.colour.rgb * 2.0; shade = i.colour.a; }
                 if (_Grain > 0.0)
                 {
                     float3 q = i.local * _GrainScale;
@@ -181,10 +208,36 @@ Shader "Custom/SummitSet_NEW"
                     g = lerp(g, 0.5, saturate(length(fwidth(q)) * 1.5 - 0.5));
                     albedo *= 1.0 + _Grain * (g - 0.5) * 2.0;
                 }
-                float moon = saturate(dot(n, normalize(_MoonDir.xyz)));
+                float moon = saturate(dot(n, normalize(_MoonDir.xyz))) * shade;
                 // The glow comes from a whole sky's width below the horizon: wrapped, soft.
                 float glow = saturate(dot(n, normalize(_GlowDir.xyz)) * 0.6 + 0.4);
                 float3 lit = albedo * (_Ambient.rgb + _MoonColor.rgb * moon + _GlowColor.rgb * glow * glow);
+                float3 v = normalize(i.toCam);
+                float3 world = _WorldSpaceCameraPos - i.toCam;
+
+                // The beam's own light, where its head is now.
+                float3 beam = 0, toBeam = 0;
+                if (_SummitBeamColor.a > 0.0)
+                {
+                    float3 L = _SummitBeamPos.xyz - world;
+                    float d = length(L);
+                    toBeam = L / max(d, 1e-5);
+                    float reach = max(_SummitBeamPos.w, 1e-5);
+                    float att = 1.0 / (1.0 + (d / reach) * (d / reach) * 4.0) * saturate(1.6 - d / (reach * 2.5));
+                    beam = _SummitBeamColor.rgb * att * (0.45 + 0.55 * shade);
+                    lit += albedo * beam * saturate(dot(n, toBeam) * 0.75 + 0.25);
+                }
+
+                // Highlights: the slot's light and the beam's.
+                if (_Spec > 0.0)
+                {
+                    float3 hm = normalize(normalize(_MoonDir.xyz) + v);
+                    float spec = pow(saturate(dot(n, hm)), _Gloss) * shade;
+                    float3 hl = _MoonColor.rgb * spec;
+                    if (_SummitBeamColor.a > 0.0)
+                        hl += beam * pow(saturate(dot(n, normalize(toBeam + v))), _Gloss * 0.5);
+                    lit += hl * _Spec * (detailLight * 0.5 + 0.5);
+                }
                 if (_GroundOn > 0.5)
                 {
                     // The ground's own night, the moon on the slope shaping it.
@@ -193,7 +246,11 @@ Shader "Custom/SummitSet_NEW"
                     ground *= 1.0 + bright * (_CityGlow - 1.0);
                     lit = ground * (0.55 + 0.9 * moon) + albedo * (_Ambient.rgb + _MoonOnNight * _MoonColor.rgb * moon);
                 }
-                float3 v = normalize(i.toCam);
+                if (_Reflect + _ReflectEdge > 0.0)
+                {
+                    float3 env = texCUBElod(_SkyCube, float4(reflect(-v, n), _ReflectBlur)).rgb * _ReflectTint.rgb;
+                    lit = lerp(lit, env, lerp(_Reflect, _ReflectEdge, pow(1.0 - saturate(dot(n, v)), 4.0)));
+                }
                 lit += _Rim.rgb * pow(1.0 - saturate(dot(n, v)), 3.0) + _Emission.rgb;
 
                 float km = length(i.toCam) / max(_KmToWorld, 1e-6);

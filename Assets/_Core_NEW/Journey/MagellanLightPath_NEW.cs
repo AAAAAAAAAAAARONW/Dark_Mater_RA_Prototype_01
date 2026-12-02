@@ -139,6 +139,51 @@ public class MagellanLightPath_NEW : MonoBehaviour
     /// <summary>The light has reached the instrument (since the last Play).</summary>
     public bool Reached => _reached[3];
 
+    /// <summary>0 primary, 1 secondary, 2 tertiary, 3 instrument: has the light got there yet (since the last Play).</summary>
+    public bool HasReached(int k) => k >= 0 && k < 4 && _reached[k];
+
+    /// <summary>
+    /// The middle of each part on the light's way, world space: 0 the primary's vertex, 1 the
+    /// secondary's, 2 the tertiary's centre, 3 the focus (the instrument).
+    /// </summary>
+    public Vector3 OpticsPoint(int k)
+    {
+        Transform t = tube != null ? tube : transform;
+        switch (k)
+        {
+            case 0: return t.TransformPoint(new Vector3(0f, primaryVertexY, 0f));
+            case 1: return t.TransformPoint(new Vector3(0f, secondaryVertexY, 0f));
+            case 2: return t.TransformPoint(tertiaryCentre);
+            default: return t.TransformPoint(focus);
+        }
+    }
+
+    /// <summary>
+    /// (2 Dec) Where the head of the light is now, world, how wide the bundle is there (world), and
+    /// how strong (1 while it runs, fading once held): for lighting the telescope by it. False when
+    /// it is not running, or not drawn as one bundle (look Beam).
+    /// </summary>
+    public bool HeadLight(out Vector3 world, out float radius, out float strength)
+    {
+        world = Vector3.zero; radius = 0f; strength = 0f;
+        if (!_playing || _beam == null || _beamAt == null || _beamPts == null) return false;
+        float head = Mathf.Clamp(_clock * speed, _beamAt[0], _beamAt[4]);
+        int k = 0;
+        while (k < 3 && head > _beamAt[k + 1]) k++;
+        float u = Mathf.InverseLerp(_beamAt[k], _beamAt[k + 1], head);
+        Transform t = tube != null ? tube : transform;
+        world = t.TransformPoint(Vector3.Lerp(_beamPts[k], _beamPts[k + 1], u));
+        radius = Mathf.Lerp(_beamR[k], _beamR[k + 1], u) * t.lossyScale.x;
+        strength = _fade;
+        return true;
+    }
+
+    /// <summary>The primary's radius, metres.</summary>
+    public float PrimaryRadius => primaryRadius;
+
+    /// <summary>The mirrors' renderers: 0 primary, 1 secondary, 2 tertiary.</summary>
+    public Renderer Mirror(int k) => k == 0 ? primaryMirror : k == 1 ? secondaryMirror : k == 2 ? tertiaryMirror : null;
+
     /// <summary>The tube: the rays are drawn in its space.</summary>
     public Transform Tube => tube;
 
@@ -180,6 +225,9 @@ public class MagellanLightPath_NEW : MonoBehaviour
     Material _material, _fanMaterial, _beamMaterial;
     MeshRenderer _beam;
     float[] _beamAt;   // the beam's way, metres: start, primary, secondary, tertiary, focus
+    Vector3[] _beamPts;   // the same points, tube space
+    float[] _beamR;       // the bundle's radius at each, metres
+    float _fade = 1f;
     float _fanClock;
     MaterialPropertyBlock _block;
     bool _playing;
@@ -250,6 +298,7 @@ public class MagellanLightPath_NEW : MonoBehaviour
                 }
         }
         float fade = 1f - Mathf.Clamp01((_clock - arrive - hold) / 1f);
+        _fade = fade;
 
         foreach (Ray r in _rays)
         {
@@ -375,6 +424,8 @@ public class MagellanLightPath_NEW : MonoBehaviour
         Vector3 out_ = (focus - tertiaryCentre).normalized;
 
         _beamAt = new float[5];
+        _beamPts = new[] { top, onPrimary, onSecondary, tertiaryCentre, focus };
+        _beamR = new[] { r0, r0, rS, rT, rT * 0.4f };
         _beamAt[1] = startAbove;
         _beamAt[2] = _beamAt[1] + (secondaryVertexY - rimY);
         _beamAt[3] = _beamAt[2] + (secondaryVertexY - tertiaryCentre.y);

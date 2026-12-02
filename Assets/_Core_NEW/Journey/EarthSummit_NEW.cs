@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
 using Cinemachine;
+using TMPro;
 using UnityEngine;
+using PP = UnityEngine.Rendering.PostProcessing;
 
 /// <summary>
 /// The end of the journey, before the telescope: down on Mount Wilson at night, the camera
@@ -166,6 +168,20 @@ public class EarthSummit_NEW : MonoBehaviour
     [Tooltip("The dim red light inside the enclosure, on its walls.")]
     [SerializeField] Color insideRed = new Color(0.07f, 0.01f, 0.008f, 1f);
 
+    [Header("Las Campanas: moon and metal")]
+    [Tooltip("The moon's height over the horizon, degrees: low, so it rakes across the ground and its " +
+             "hollows fall in shadow (baked into the ground as it is built).")]
+    [Range(5f, 80f)] [SerializeField] float moonElevation = 20f;
+
+    [Tooltip("Degrees round from the way to the city the moon stands: negative is left.")]
+    [Range(-180f, 180f)] [SerializeField] float moonAzimuth = -75f;
+
+    [Tooltip("The upper, turning octagon's cladding: aluminium, as the photographs show it.")]
+    [SerializeField] Color aluminium = new Color(0.6f, 0.62f, 0.65f, 1f);
+
+    [Tooltip("The size of the night sky rendered once for the reflections, per face.")]
+    [Range(64, 512)] [SerializeField] int reflectionSize = 256;
+
     [Header("Las Campanas: textures")]
     [Tooltip("The ground: gravel. Set by Tools > Journey NEW > Las Campanas > Set Up Textures.")]
     [SerializeField] Texture gravel;
@@ -197,8 +213,9 @@ public class EarthSummit_NEW : MonoBehaviour
              "so the glow sits on the left of the picture.")]
     [Range(-60f, 60f)] [SerializeField] float outsideYaw = 15f;
 
-    [Tooltip("Degrees the camera looks above the horizon: well up, so the sky is most of the picture.")]
-    [Range(-10f, 45f)] [SerializeField] float outsidePitch = 18f;
+    [Tooltip("Degrees the camera looks above the horizon: well up, so the sky is most of the picture and the " +
+             "ground a strip along the bottom (2 Dec: 18 showed too much ground).")]
+    [Range(-10f, 45f)] [SerializeField] float outsideLookUp = 24f;
 
     [Tooltip("The camera's vertical field of view on the ground, degrees: wide, for the sky.")]
     [Range(30f, 100f)] [SerializeField] float outsideFov = 70f;
@@ -207,10 +224,10 @@ public class EarthSummit_NEW : MonoBehaviour
     [Range(-60f, 60f)] [SerializeField] float outsideDomeYaw = 25f;
 
     [Tooltip("How far the camera stands from the enclosure, km.")]
-    [Range(0.08f, 1f)] [SerializeField] float outsideDomeKm = 0.3f;
+    [Range(0.08f, 1f)] [SerializeField] float outsideStandKm = 0.22f;
 
     [Tooltip("The camera's height over the ground, metres.")]
-    [Range(2f, 80f)] [SerializeField] float outsideLiftMetres = 20f;
+    [Range(2f, 120f)] [SerializeField] float outsideHeightMetres = 30f;
 
     [Tooltip("How far the camera creeps in towards the enclosure while on the ground, as a fraction of the way.")]
     [Range(0f, 0.2f)] [SerializeField] float outsidePush = 0.04f;
@@ -231,6 +248,107 @@ public class EarthSummit_NEW : MonoBehaviour
 
     [Tooltip("The camera's vertical field of view inside, degrees.")]
     [Range(30f, 100f)] [SerializeField] float insideFov = 75f;
+
+    [Header("Night light at Las Campanas (2 Dec)")]
+    [Tooltip("Post exposure on the ground and inside, in place of the journey's (its global grade has -1.27, " +
+             "which left Chile near black). Faded in as the ground shot starts.")]
+    [Range(-3f, 2f)] [SerializeField] float chileExposure = -0.25f;
+    [Tooltip("The moon on the ground and the enclosures, times its light.")]
+    [Range(0.5f, 3f)] [SerializeField] float chileMoon = 1.5f;
+    [Tooltip("The sky's light in the shadows, times: lifted a little and cool, as eyes see at night.")]
+    [Range(0.5f, 3f)] [SerializeField] float chileShadows = 1.6f;
+    [Tooltip("The sky low over the horizon: a little brighter than the hills, so the ridges stand dark against it.")]
+    [SerializeField] Color chileHorizon = new Color(0.05f, 0.055f, 0.075f, 1f);
+    [Tooltip("Stars twinkling: most some 10-25 degrees up (through more air), least overhead.")]
+    [Range(0f, 1f)] [SerializeField] float twinkleAmount = 0.7f;
+    [Tooltip("The sky turning about the south celestial pole, times its real rate (15 degrees an hour), as a " +
+             "time-lapse shows it: real time is too slow to see. 0 = still.")]
+    [Range(0f, 200f)] [SerializeField] float skyTurn = 40f;
+    [Tooltip("One satellite crossing slowly: brightness (0 = none).")]
+    [Range(0f, 4f)] [SerializeField] float satelliteBrightness = 2.5f;
+    [Tooltip("The camanchaca: the sea of cloud over the coast and its valleys, below the summit, drifting inland.")]
+    [SerializeField] bool cloudSea = true;
+    [Tooltip("Its top, km above the sea.")]
+    [Range(0.3f, 2f)] [SerializeField] float cloudSeaKm = 1.1f;
+    [Tooltip("Its drift inland, km a second.")]
+    [Range(0f, 0.1f)] [SerializeField] float cloudSeaWind = 0.012f;
+
+    [Header("Where we are (Las Campanas, 2 Dec)")]
+    [Tooltip("A place's title low on the left as the ground shot comes up, as a documentary puts one up (LocationCard_NEW).")]
+    [SerializeField] bool locationCard = true;
+    [SerializeField] string locationTitle = "LAS CAMPANAS OBSERVATORY";
+    [SerializeField] string locationPlace = "Atacama Desert, Chile";
+    [SerializeField] string locationData = "29.0146° S   70.6926° W   ALT 2,380 M";
+    [Tooltip("Seconds after the cut to the ground before it comes up (the cloud clearing).")]
+    [Min(0f)] [SerializeField] float locationDelay = 1.2f;
+    [Tooltip("Seconds it holds once drawn, unless the camera goes inside first.")]
+    [Min(0f)] [SerializeField] float locationHold = 5f;
+    [Tooltip("Its size: 1 is the first try (too big on the wall); the title about 3% of the screen's height at 0.6.")]
+    [Range(0.2f, 1.5f)] [SerializeField] float locationSize = 0.6f;
+    LocationCard_NEW _card;
+
+    [Header("Real terrain (Las Campanas, 2 Dec)")]
+    [Tooltip("The ground from real heights: Copernicus GLO-30 (30 m), 60 km square round the telescope, in " +
+             "Resources/LasCampanas_DEM_NEW.bytes. Off, or without the file: the made-up hills, as before.")]
+    [SerializeField] bool realTerrain = true;
+    [Tooltip("The rubble underfoot near the enclosures, finer than the 30 m data shows (0 = none).")]
+    [Range(0f, 2f)] [SerializeField] float realTerrainRubble = 1f;
+
+    [Header("Inside: the mirrors, the lights, the labels (Las Campanas, 2 Dec)")]
+    [Tooltip("Look down into the telescope from high on the far side instead (mirrorViewAt, mirrorViewLook): the " +
+             "primary a big silver disc with the secondary and the truss in it, the instrument to one side. " +
+             "Off: insideAt and insideLook, as before.")]
+    [SerializeField] bool mirrorView = true;
+    [SerializeField] Vector3 mirrorViewAt = new Vector3(-3.2f, 26.8f, 7.2f);
+    [SerializeField] Vector3 mirrorViewLook = new Vector3(1.6f, 18.2f, 0f);
+    [Range(30f, 100f)] [SerializeField] float mirrorViewFov = 70f;
+    [Tooltip("The mirrors reflect a staged Milky Way: the galaxy turned, for their reflection alone, to lie across " +
+             "the primary as the camera sees it. Its brightness in them.")]
+    [Range(0.1f, 4f)] [SerializeField] float mirrorShine = 0.7f;
+    [Tooltip("How much brighter the reflected Milky Way is than the real one overhead.")]
+    [Range(0.5f, 12f)] [SerializeField] float mirrorGalaxyGain = 1.6f;
+    [Tooltip("Degrees the galaxy's bright centre sits along the band from the middle of the primary (2 Dec: " +
+             "in the middle it filled the disc with white), so the band crosses the mirror and the centre glows at one side.")]
+    [Range(0f, 90f)] [SerializeField] float mirrorCoreOffset = 45f;
+    [Tooltip("The reflected stars, times the real ones. Low: sharp points in a curved mirror shimmer as the camera moves.")]
+    [Range(0f, 2f)] [SerializeField] float mirrorStars = 0.15f;
+    [Tooltip("How soft the reflection is (mip level): a little softness stops the shimmer and keeps the band smooth.")]
+    [Range(0f, 6f)] [SerializeField] float mirrorSoftness = 1.2f;
+    [Tooltip("The reflected band's slant across the view, degrees.")]
+    [Range(-90f, 90f)] [SerializeField] float mirrorGalaxyTilt = 35f;
+    [Tooltip("Small status LEDs on the instrument and two electronics racks, red step lights round the floor, " +
+             "and a warm glow through the floor grating from the level below: what an enclosure at night has.")]
+    [SerializeField] bool interiorLights = true;
+    [ColorUsage(false, true)] [SerializeField] Color ledGreen = new Color(0.25f, 2.6f, 0.7f, 1f);
+    [ColorUsage(false, true)] [SerializeField] Color ledAmber = new Color(2.8f, 1.3f, 0.12f, 1f);
+    [ColorUsage(false, true)] [SerializeField] Color stepRed = new Color(1.8f, 0.06f, 0.03f, 1f);
+    [ColorUsage(false, true)] [SerializeField] Color floorGlow = new Color(0.55f, 0.33f, 0.13f, 1f);
+    [Tooltip("The light running through the telescope lights it as it goes: the truss, the mirror cell, the " +
+             "instrument (a light at its head, in SummitSet_NEW).")]
+    [ColorUsage(false, true)] [SerializeField] Color beamLight = new Color(0.9f, 0.95f, 1.1f, 1f);
+    [Tooltip("How far the beam's light reaches beyond the bundle, metres.")]
+    [Min(0f)] [SerializeField] float beamLightReach = 3f;
+    [Tooltip("The moon's light falling in through the slot: a soft column of lit air, with dust drifting in it.")]
+    [SerializeField] bool slotLight = true;
+    [ColorUsage(false, true)] [SerializeField] Color slotLightColour = new Color(0.05f, 0.058f, 0.075f, 1f);
+    [ColorUsage(false, true)] [SerializeField] Color dustColour = new Color(0.4f, 0.44f, 0.52f, 1f);
+    [Range(0, 3000)] [SerializeField] int dustMotes = 700;
+    [Tooltip("The telescope's finish: painted steel (most of it) and machined, bare steel (the elevation discs); " +
+             "highlights from the slot's light and the beam.")]
+    [SerializeField] Color paint = new Color(0.7f, 0.71f, 0.72f, 1f);
+    [SerializeField] Color machined = new Color(0.6f, 0.62f, 0.65f, 1f);
+
+    [Tooltip("Labels by each mirror and the instrument, coming in as the light reaches each.")]
+    [SerializeField] bool opticsLabels = true;
+    [Tooltip("(3 Dec) One name each, no second line: primary, secondary, tertiary, the instrument.")]
+    [SerializeField] string[] opticsNames = { "Primary mirror", "Secondary mirror", "Tertiary mirror", "Spectrograph" };
+    [Tooltip("Label letter height, metres.")]
+    [SerializeField] float opticsNameMetres = 0.42f;
+    [Tooltip("A dark rounded panel behind each label. Off: the text alone, with its dark outline.")]
+    [SerializeField] bool opticsPanels = false;
+    [Tooltip("A thin line from each label to its part. Off by default (3 Dec: they read as stray scratches).")]
+    [SerializeField] bool opticsLeaders = false;
+    [SerializeField] Color opticsLabelColour = new Color(1f, 1f, 1f, 0.92f);
 
     [Tooltip("Seconds inside once the light has reached the instrument, before the spectrum.")]
     [Min(0f)] [SerializeField] float afterInstrument = 2f;
@@ -259,9 +377,23 @@ public class EarthSummit_NEW : MonoBehaviour
     [Tooltip("How thick at its thickest: 1 hides everything.")]
     [Range(0f, 1f)] [SerializeField] float veilStrength = 0.88f;
     [SerializeField] Color veilHigh = new Color(0.05f, 0.08f, 0.17f, 1f);
-    [Tooltip("The air below, lit from the ground's lights.")]
-    [SerializeField] Color veilLow = new Color(0.22f, 0.13f, 0.08f, 1f);
+    [Tooltip("The cloud below (3 Dec: pale blue-grey; it was the warm brown of city light).")]
+    [SerializeField] Color veilCloud = new Color(0.15f, 0.17f, 0.21f, 1f);
     [Range(0f, 1f)] [SerializeField] float veilWisps = 0.6f;
+    [Tooltip("(3 Dec) Into the cloud the light fades away as the cloud thickens to whole; behind whole cloud the " +
+             "picture cuts to the ground, the cloud holds this long, then clears over veilOutSeconds, and the light " +
+             "comes back as it does.")]
+    [Min(0f)] [SerializeField] float veilHoldSeconds = 0.8f;
+    [Tooltip("(3 Dec) Seconds from entering the cloud (veilStartKm) to whole cloud, the light fading as it thickens: " +
+             "by time, not height, since the camera drops through the air in well under a second.")]
+    [Min(0.2f)] [SerializeField] float cloudInSeconds = 3f;
+    [Tooltip("Whole cloud by this height whatever the time, km: the cut must come before the summit.")]
+    [Min(0.5f)] [SerializeField] float cloudSolidByKm = 8f;
+    [Tooltip("Instead: crossfade the light's last view over the ground's, this many seconds, cutting while the cloud " +
+             "is only crossfadeInCloud thick. 0 (the default): the cut behind whole cloud.")]
+    [Range(0f, 4f)] [SerializeField] float crossfadeOverCut = 0f;
+    [Tooltip("How thick the cloud is when the crossfade starts: thinner shows more of the light's view fading into the ground's.")]
+    [Range(0.1f, 1f)] [SerializeField] float crossfadeInCloud = 0.55f;
 
     [Header("Light")]
     [SerializeField] Color moonlight = new Color(0.45f, 0.47f, 0.55f, 1f);
@@ -293,7 +425,7 @@ public class EarthSummit_NEW : MonoBehaviour
 
     readonly List<Object> _made = new List<Object>();
     Transform _frame;
-    Material _setMountain, _setDome, _sky, _beacon;
+    Material _setMountain, _setDome, _sky, _beacon, _shellMat;
     readonly List<Material> _setMaterials = new List<Material>();
     Material _skyBefore;
     bool _skySwapped;
@@ -357,6 +489,26 @@ public class EarthSummit_NEW : MonoBehaviour
     Transform _veil;
     Material _veilMaterial;
     readonly List<Material> _insideLights = new List<Material>();
+    Material _mirrorMat;
+    Transform _holder;
+    readonly List<TextMeshPro> _labels = new List<TextMeshPro>();
+    readonly List<LineRenderer> _leaders = new List<LineRenderer>();
+    readonly float[] _labelClock = new float[4];
+    Material _leaderMat;
+    readonly List<Material> _panels = new List<Material>();
+    static Mesh _panelQuad;
+
+    /// <summary>A unit quad, centred, facing -z like the text, uv 0 to 1.</summary>
+    static Mesh PanelQuad()
+    {
+        if (_panelQuad != null) return _panelQuad;
+        _panelQuad = new Mesh { name = "Label panel", hideFlags = HideFlags.DontSave };
+        _panelQuad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
+        _panelQuad.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+        _panelQuad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+        _panelQuad.RecalculateBounds();
+        return _panelQuad;
+    }
     readonly List<Color> _insideEmission = new List<Color>();
 
     // ── For EarthEnding_NEW ─────────────────────────────────────────────────
@@ -423,6 +575,8 @@ public class EarthSummit_NEW : MonoBehaviour
     // the brain reads the camera.
     void Update()
     {
+        Shader.SetGlobalFloat(SummitTimeId, SyncedTime());
+        if (_exposure != null) _exposure.weight = Mathf.Clamp01((Time.time - _watchStart) / 1.5f);
         if (!_built)
         {
             if (!_zoom.SummitStarted) return;
@@ -471,14 +625,26 @@ public class EarthSummit_NEW : MonoBehaviour
 
     void Veil()
     {
+        Crossfade();
         if (_veil == null) return;
         Camera eye = GetReal3DView_NEW.ScreenCamera;
         float alt = eye != null ? _frame.InverseTransformPoint(eye.transform.position).y : 0f;
         float thick = veilStrength * (1f - Edge(veilFullKm, veilStartKm, alt)) * Edge(veilClearKm, veilHoldKm, alt);
         // Las Campanas (22 Nov): closing to whole cloud as the camera nears the cloud's floor,
         // where the picture cuts to the ground behind it; there it clears, over veilOutSeconds.
-        if (_path != null && !_watching) thick = Mathf.Max(thick, Edge(veilHoldKm * 2f, veilHoldKm, alt));
-        if (_watching) thick = 1f - Edge(0f, veilOutSeconds, Time.time - _watchStart);
+        if (_path != null && !_watching)
+        {
+            // Into the cloud: thickening over cloudInSeconds from its top, by the clock; whole by
+            // cloudSolidByKm in any case.
+            if (_cloudClock < 0f && alt < veilStartKm) { _cloudClock = 0f; _cloudFrom = Time.time; }
+            if (_cloudClock >= 0f) _cloudClock += Time.deltaTime;
+            float timed = _cloudClock >= 0f ? Mathf.SmoothStep(0f, 1f, _cloudClock / cloudInSeconds) : 0f;
+            thick = Mathf.Max(thick, Mathf.Max(timed, Edge(cloudSolidByKm * 2f, cloudSolidByKm, alt)));
+        }
+        if (_watching) thick = _veilAtCut * (1f - Edge(veilHoldSeconds, veilHoldSeconds + veilOutSeconds, Time.time - _watchStart));
+        else _veilAtCut = thick;
+        // The light: fading as the cloud closes round it, gone in whole cloud; back as it clears.
+        _lightShow = _watching ? Edge(0.15f, 0.7f, 1f - thick) : 1f - Edge(0.35f, 0.9f, thick);
         bool on = eye != null && thick > 0.002f;
         _veil.gameObject.SetActive(on);
         if (!on) return;
@@ -488,7 +654,65 @@ public class EarthSummit_NEW : MonoBehaviour
         _veil.position = eye.transform.position;
         _veil.localScale = Vector3.one * eye.farClipPlane * 0.6f;
         _veilMaterial.SetFloat("_Alpha", thick);
-        _veilMaterial.SetFloat("_Scroll", Mathf.Log(Mathf.Max(alt, 0.1f)) * 1.5f);
+        // The cloud's pattern goes on from where it was at the cut, drifting, not jumping with the
+        // camera's height (3 Dec: it snapped as the camera went from the cloud to the ground).
+        if (!_watching) _veilScroll = Mathf.Log(Mathf.Max(alt, 0.1f)) * 1.5f;
+        else _veilScroll -= Time.deltaTime * 0.15f;
+        _veilMaterial.SetFloat("_Scroll", _veilScroll);
+    }
+
+    float _veilAtCut = 0f, _veilScroll, _lightShow = 1f, _cloudClock = -1f, _cloudFrom;
+    RenderTexture _fadeFrame;
+    UnityEngine.UI.RawImage _fadeImage;
+    float _fadeStart = -1f;
+
+    /// <summary>
+    /// (3 Dec) The light's last view, rendered once into a texture just before the cut to the
+    /// ground, laid over the screen and faded out over crossfadeOverCut. Each wall node renders
+    /// its own camera into it, so the wall crossfades too. Under the HUD (a low sorting order).
+    /// </summary>
+    void CaptureForCrossfade()
+    {
+        if (crossfadeOverCut <= 0f) return;
+        Camera cam = GetReal3DView_NEW.ScreenCamera;
+        if (cam == null) return;
+        EndCrossfade();
+        _fadeFrame = new RenderTexture(Mathf.Max(16, cam.pixelWidth), Mathf.Max(16, cam.pixelHeight), 24) { name = "Crossfade (the light's last view)" };
+        RenderTexture before = cam.targetTexture;
+        cam.targetTexture = _fadeFrame;
+        cam.Render();
+        cam.targetTexture = before;
+
+        var canvasGo = new GameObject("Crossfade") { hideFlags = Built };
+        _made.Add(canvasGo);
+        var canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = -1000;
+        var imageGo = new GameObject("Last view", typeof(RectTransform));
+        imageGo.transform.SetParent(canvasGo.transform, false);
+        _fadeImage = imageGo.AddComponent<UnityEngine.UI.RawImage>();
+        _fadeImage.texture = _fadeFrame;
+        _fadeImage.raycastTarget = false;
+        var rt = _fadeImage.rectTransform;
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        _fadeStart = Time.time;
+    }
+
+    void Crossfade()
+    {
+        if (_fadeImage == null || _fadeStart < 0f) return;
+        float a = 1f - Mathf.SmoothStep(0f, 1f, (Time.time - _fadeStart) / Mathf.Max(0.01f, crossfadeOverCut));
+        _fadeImage.color = new Color(1f, 1f, 1f, a);
+        if (a <= 0f) EndCrossfade();
+    }
+
+    void EndCrossfade()
+    {
+        if (_fadeImage != null) Kill(_fadeImage.canvas.gameObject);
+        _fadeImage = null;
+        if (_fadeFrame != null) { _fadeFrame.Release(); Kill(_fadeFrame); _fadeFrame = null; }
+        _fadeStart = -1f;
     }
 
     void BuildVeil()
@@ -503,7 +727,7 @@ public class EarthSummit_NEW : MonoBehaviour
         _veilMaterial.SetTexture("_Noise", QuasarNoise_NEW.Texture);
         _veilMaterial.SetVector("_Up", _up);
         _veilMaterial.SetColor("_High", veilHigh);
-        _veilMaterial.SetColor("_Low", veilLow);
+        _veilMaterial.SetColor("_Low", veilCloud);
         _veilMaterial.SetFloat("_Wisps", veilWisps);
         _veilMaterial.SetFloat("_Alpha", 0f);
 
@@ -553,6 +777,10 @@ public class EarthSummit_NEW : MonoBehaviour
     void OnDisable()
     {
         StopAllCoroutines();
+        EndCrossfade();
+        Shader.SetGlobalColor(BeamColorId, Color.clear);
+        if (_card != null) Destroy(_card.gameObject);
+        if (_exposure != null) { PP.RuntimeUtilities.DestroyVolume(_exposure, true, true); _exposure = null; }
         if (_skySwapped) { RenderSettings.skybox = _skyBefore; _skySwapped = false; }
         ShowPhoton();
         foreach (Renderer r in _systemParts) if (r != null) r.enabled = true;
@@ -570,6 +798,7 @@ public class EarthSummit_NEW : MonoBehaviour
         _insideVcam = null;
         _outsideVcam = null;
         _watching = _inside = false;
+        _cloudClock = -1f; _veilAtCut = 0f; _lightShow = 1f;
         _path = null;
         _beacon = null;
         _road.Clear();
@@ -645,8 +874,11 @@ public class EarthSummit_NEW : MonoBehaviour
         {
             // Moonlit rock, patched and grained, the gravel and road by vertex colour; the moon
             // on it under the night map too, where the map is all but black.
-            _setMountain.SetColor("_MoonColor", atacamaMoonlight);
-            _setMountain.SetColor("_Ambient", atacamaSkyLight);
+            // The moon's light white, not blue: on reddish rock a blue moon read as purple.
+            float moonLight = atacamaMoonlight.r * 0.3f + atacamaMoonlight.g * 0.59f + atacamaMoonlight.b * 0.11f;
+            moonLight *= chileMoon;
+            _setMountain.SetColor("_MoonColor", new Color(moonLight, moonLight * 0.99f, moonLight * 1.03f, 1f));
+            _setMountain.SetColor("_Ambient", atacamaSkyLight * chileShadows);
             _setMountain.SetFloat("_VertexColors", 1f);
             _setMountain.SetFloat("_MoonOnNight", 1f);
             _setMountain.SetFloat("_Grain", 0.45f);
@@ -696,7 +928,10 @@ public class EarthSummit_NEW : MonoBehaviour
         Vector3 arriveKm = _frame.InverseTransformPoint(_zoom.ArrivalPoint);
         Vector2 domeAt = new Vector2(arriveKm.x, arriveKm.z);
         float domeGround = arriveKm.y - (ArrivalHeightKm - summitKm);
-        Vector2 spot = domeAt - Rotate(toward, LasCampanas ? outsideDomeYaw : domeYaw) * (LasCampanas ? outsideDomeKm : domeKm);
+        // The real heights, lifted or lowered the few metres it takes for the telescope's own
+        // spot to sit exactly at the pad.
+        if (LasCampanas && realTerrain && LoadDem()) _demOffset = domeGround - DemKm(Vector2.zero);
+        Vector2 spot = domeAt - Rotate(toward, LasCampanas ? outsideDomeYaw : domeYaw) * (LasCampanas ? outsideStandKm : domeKm);
         _stand = new Vector3(spot.x, standKm, spot.y);
 
         bool model = UseModel;
@@ -707,9 +942,9 @@ public class EarthSummit_NEW : MonoBehaviour
         if (LasCampanas) PlanRoad(domeAt, spot);
         if (LasCampanas)
         {
-            // The ground shots from low down: outsideLiftMetres over the ground where the camera stands.
+            // The ground shots from low down: outsideHeightMetres over the ground where the camera stands.
             float groundKm = Atacama(spot, spot, toward, 99f, domeAt, domeGround);
-            standKm = groundKm + outsideLiftMetres * 0.001f;
+            standKm = groundKm + outsideHeightMetres * 0.001f;
             _stand = new Vector3(spot.x, standKm, spot.y);
         }
         _standFrom = _stand;
@@ -720,6 +955,7 @@ public class EarthSummit_NEW : MonoBehaviour
         Mesh mountains = null;
         yield return StartCoroutine(BuildMountains(spot, toward, standKm, domeAt, domeGround, m => mountains = m));
         Part("Mountains", mountains, _setMountain, _frame);
+        if (LasCampanas && cloudSea) BuildCloudSea(spot, toward);
         _mountainsReady = true;
         stages += ", mountains " + clock.ElapsedMilliseconds + " ms";
         yield return null;
@@ -751,7 +987,7 @@ public class EarthSummit_NEW : MonoBehaviour
         clock.Restart();
 
         // The view from outside, cut to after the light goes in.
-        float yaw = LasCampanas ? outsideYaw : viewYaw, pitch = LasCampanas ? outsidePitch : viewPitch;
+        float yaw = LasCampanas ? outsideYaw : viewYaw, pitch = LasCampanas ? outsideLookUp : viewPitch;
         Vector3 level = Rotate(_toCity, yaw);
         _cutTo = Quaternion.LookRotation(level * Mathf.Cos(pitch * Mathf.Deg2Rad) + _up * Mathf.Sin(pitch * Mathf.Deg2Rad), _up);
 
@@ -798,16 +1034,58 @@ public class EarthSummit_NEW : MonoBehaviour
         var m = new Material(shader) { hideFlags = Built };
         m.SetColor("_Albedo", albedo);
         // The moon high behind the camera, to its left: the dome's near side catches it.
-        m.SetVector("_MoonDir", (_up * 0.6f + Rotate(_toCity, -150f) * 0.8f).normalized);
-        m.SetColor("_MoonColor", moonlight);
+        m.SetVector("_MoonDir", MoonDir());
+        m.SetColor("_MoonColor", LasCampanas ? moonlight * chileMoon : moonlight);
         m.SetVector("_GlowDir", (_toCity - _up * 0.25f).normalized);
         m.SetColor("_GlowColor", cityGlow);
         m.SetColor("_HazeColor", haze);
-        m.SetColor("_Ambient", skyLight);
+        m.SetColor("_Ambient", LasCampanas ? skyLight * chileShadows : skyLight);
         m.SetFloat("_HazeKm", hazeKm);
         _made.Add(m);
         _setMaterials.Add(m);
         return m;
+    }
+
+    /// <summary>
+    /// Towards the moon, world: Mount Wilson's high behind the camera; Las Campanas' low
+    /// (moonElevation, moonAzimuth), raking across the ground.
+    /// </summary>
+    Vector3 MoonDir()
+    {
+        if (!LasCampanas) return (_up * 0.6f + Rotate(_toCity, -150f) * 0.8f).normalized;
+        float el = moonElevation * Mathf.Deg2Rad;
+        return (Rotate(_toCity, moonAzimuth) * Mathf.Cos(el) + _up * Mathf.Sin(el)).normalized;
+    }
+
+    /// <summary>
+    /// The night sky rendered once into a cube for the reflections (1 Dec), all of it, the stars
+    /// up; set on every material of the summit's.
+    /// </summary>
+    void CaptureSky()
+    {
+        if (_sky == null || !LasCampanas) return;
+        var cube = new RenderTexture(reflectionSize, reflectionSize, 16, RenderTextureFormat.ARGBHalf)
+        {
+            dimension = UnityEngine.Rendering.TextureDimension.Cube,
+            useMipMap = true,
+            autoGenerateMips = true,
+            hideFlags = Built,
+            name = "Summit sky (reflections)"
+        };
+        _made.Add(cube);
+        var go = new GameObject("Sky capture") { hideFlags = HideFlags.HideAndDontSave };
+        var cam = go.AddComponent<Camera>();
+        cam.enabled = false;
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.cullingMask = 0;
+        cam.allowHDR = true;
+        go.AddComponent<Skybox>().material = _sky;
+        float reveal = _sky.GetFloat("_Reveal");
+        _sky.SetFloat("_Reveal", 1f);
+        cam.RenderToCubemap(cube);
+        _sky.SetFloat("_Reveal", reveal);
+        Kill(go);
+        foreach (Material m in _setMaterials) if (m != null) m.SetTexture("_SkyCube", cube);
     }
 
     void BuildSky()
@@ -855,10 +1133,30 @@ public class EarthSummit_NEW : MonoBehaviour
         _sky.SetVector("_GalPole", galPole);
         _sky.SetVector("_GalA", centre);
         _sky.SetVector("_GalB", Vector3.Cross(galPole, centre));
+        _sky.SetFloat("_Twinkle", twinkleAmount);
+        // The celestial pole, north: Las Campanas sees the south one, as far below due north as the
+        // latitude; it is the same axis. Real rate 7.29e-5 radians a second.
+        Vector3 ncp = (_north * Mathf.Cos(_here.x * Mathf.Deg2Rad) + _up * Mathf.Sin(_here.x * Mathf.Deg2Rad)).normalized;
+        _sky.SetVector("_PoleN", ncp);
+        _sky.SetVector("_Turn", new Vector4(7.292e-5f * skyTurn, SyncedTime(), 0f, 0f));
+        if (LasCampanas)
+        {
+            _sky.SetColor("_Horizon", chileHorizon);
+            // A satellite on a circle rising from low behind the camera's left, across the view's
+            // sky, about half a degree a second, in sight for 0.6 of each 70 s.
+            Vector3 view = Rotate(_toCity, outsideYaw);
+            Vector3 from = (Rotate(view, -70f) * 0.9f + _up * 0.25f).normalized;
+            Vector3 via = (Rotate(view, 20f) * 0.5f + _up * 0.85f).normalized;
+            Vector3 q = (via - from * Vector3.Dot(via, from)).normalized;
+            _sky.SetVector("_SatP", from);
+            _sky.SetVector("_SatQ", q);
+            _sky.SetVector("_Sat", new Vector4(0.5f * Mathf.Deg2Rad, SyncedTime() + 4f, satelliteBrightness, 70f));
+        }
 
         _skyBefore = RenderSettings.skybox;
         RenderSettings.skybox = _sky;
         _skySwapped = true;
+        CaptureSky();
     }
 
     /// <summary>Lays a texture and its normal map on a SummitSet_NEW material; false if there is no texture.</summary>
@@ -904,6 +1202,7 @@ public class EarthSummit_NEW : MonoBehaviour
         if (!_entered)
         {
             float size = Mathf.Lerp(1f, LasCampanas ? fallingLightSize : lightShrink, Edge(0f, 0.8f, last));
+            if (LasCampanas && entryVeil && _veil != null) size *= Mathf.Max(_lightShow, 1e-4f);
             photon.transform.localScale = _photonScale * size;
             for (int i = 0; i < _trails.Count; i++)
                 if (_trails[i] != null) _trails[i].widthMultiplier = _trailWidths[i] * size;
@@ -917,7 +1216,19 @@ public class EarthSummit_NEW : MonoBehaviour
                 Camera eye = GetReal3DView_NEW.ScreenCamera;
                 // With the veil: at the cloud's floor, behind whole cloud (see Veil).
                 float below = entryVeil && _veil != null ? veilHoldKm : outsideBelowKm;
-                if (eye != null && _frame.InverseTransformPoint(eye.transform.position).y < below) WatchFromOutside();
+                // Crossfading, the cut comes sooner, with the cloud only part thick.
+                if (entryVeil && _veil != null && crossfadeOverCut > 0f) below = veilHoldKm * (2f - crossfadeInCloud);
+                if (entryVeil && _veil != null && crossfadeOverCut <= 0f)
+                {
+                    // Behind whole cloud, however long the cloud took to close.
+                    if (_veilAtCut >= 0.995f)
+                    {
+                        Debug.Log("[EarthSummit_NEW] Into the cloud to whole cloud: " + (Time.time - _cloudFrom).ToString("0.0") +
+                                  " s; cutting to the ground at " + _frame.InverseTransformPoint(eye.transform.position).y.ToString("0.0") + " km.", this);
+                        WatchFromOutside();
+                    }
+                }
+                else if (eye != null && _frame.InverseTransformPoint(eye.transform.position).y < below) WatchFromOutside();
             }
 
             if (_zoom.Arrived)
@@ -939,6 +1250,8 @@ public class EarthSummit_NEW : MonoBehaviour
             // Inside, until the light has reached the instrument and afterInstrument more; never
             // longer than half a minute, whatever happens to the light.
             if (_inside && _path.Reached) _reachedClock += Time.deltaTime;
+            if (_inside) UpdateOpticsLabels();
+            UpdateBeamLight();
             ready = _inside && (_reachedClock >= afterInstrument || _insideClock > 30f);
         }
         else ready = _insideClock >= holdInside;
@@ -981,6 +1294,9 @@ public class EarthSummit_NEW : MonoBehaviour
     /// </summary>
     void WatchFromOutside()
     {
+        if (LasCampanas) MakeExposure();
+        if (LasCampanas && locationCard) StartCoroutine(ShowLocation());
+        CaptureForCrossfade();
         _watching = true;
         _watchStart = Time.time;
         _outsideVcam = NewVcam("VCam_Ground", _frame.TransformPoint(_stand), _cutTo, -1f, outsideFov);
@@ -1001,11 +1317,14 @@ public class EarthSummit_NEW : MonoBehaviour
     void InsideShot()
     {
         _inside = true;
-        Vector3 at = _dome.TransformPoint(insideAt);
-        Vector3 look = _dome.TransformPoint(insideLook) - at;
+        if (_card != null) _card.Hide();
+        Vector3 at = _dome.TransformPoint(mirrorView ? mirrorViewAt : insideAt);
+        Vector3 look = _dome.TransformPoint(mirrorView ? mirrorViewLook : insideLook) - at;
         // Near enough for the inside: a third of a metre, at the enclosure's size.
         float near = 0.3f * _dome.lossyScale.x;
-        _insideVcam = NewVcam("VCam_Inside", at, Quaternion.LookRotation(look, _up), near, insideFov);
+        CaptureInside(at);
+        BuildOpticsLabels();
+        _insideVcam = NewVcam("VCam_Inside", at, Quaternion.LookRotation(look, _up), near, mirrorView ? mirrorViewFov : insideFov);
         _insideVcam.transform.SetParent(_dome, true);
         CutTo(_insideVcam, 91);
         if (_sky != null) _sky.SetFloat("_Reveal", 1f);
@@ -1141,6 +1460,18 @@ public class EarthSummit_NEW : MonoBehaviour
         // The inside walls grey, as they are, lit by the sky through the slot and the red work
         // lamps (see Inside); only a breath of red light of their own.
         Material lining = Inside(set, new Color(0.3f, 0.3f, 0.32f, 1f), LasCampanas ? insideRed * 0.2f : insideRed);
+        // The inside's reflective panels: the sky through the slot in them, blurred.
+        lining.SetFloat("_Reflect", 0.18f);
+        lining.SetFloat("_ReflectEdge", 0.45f);
+        lining.SetFloat("_ReflectBlur", 3.5f);
+        // The turning octagon's aluminium cladding: the sky in it, softly, more at a slant.
+        _shellMat = Lit(set, aluminium);
+        _shellMat.SetColor("_Rim", domeRim);
+        _shellMat.SetFloat("_VertexColors", 1f);
+        _shellMat.SetFloat("_Reflect", 0.22f);
+        _shellMat.SetFloat("_ReflectEdge", 0.6f);
+        _shellMat.SetFloat("_ReflectBlur", 2.5f);
+        if (Detail(_shellMat, steel, steelNormal, 1f / steelMetres, 2.3f, 0.6f)) _shellMat.SetFloat("_BumpStrength", 0.7f);
         Material lamp = Lit(set, Color.black);
         lamp.SetColor("_Rim", Color.black);
         lamp.SetColor("_Emission", lampColour);
@@ -1164,6 +1495,7 @@ public class EarthSummit_NEW : MonoBehaviour
         red.SetColor("_Rim", Color.black);
         red.SetColor("_Emission", new Color(2.2f, 0.18f, 0.1f, 1f));
         Part("Work lamps", FlatMesh("Magellan work lamps", wv, wt, null), red, holder);
+        _holder = holder;
 
         // The telescope, as LCO's model stands: its own materials swapped for the inside's light.
         GameObject scope = Instantiate(magellan, holder, false);
@@ -1174,19 +1506,50 @@ public class EarthSummit_NEW : MonoBehaviour
         scope.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
         scope.transform.localScale = Vector3.one;
 
-        Material metal = Inside(set, new Color(0.7f, 0.71f, 0.72f, 1f), new Color(0.004f, 0.004f, 0.005f, 1f));
+        Material metal = Inside(set, paint, new Color(0.004f, 0.004f, 0.005f, 1f));
         Material plinth = Inside(set, new Color(0.14f, 0.14f, 0.15f, 1f), Color.black);
         // The mirrors' aluminium: dark straight on, the night sky in it; bright at a slant.
         Material mirror = Inside(set, new Color(0.09f, 0.1f, 0.12f, 1f), new Color(0.006f, 0.008f, 0.014f, 1f));
         // Painted steel with its grain, not a flat grey; the mirrors' glass catching the sky at an angle.
         if (Detail(metal, steel, steelNormal, 1f / 1.5f, 2.3f, 0.55f)) metal.SetFloat("_BumpStrength", 0.8f);
         Detail(plinth, steel, steelNormal, 1f / 2f, 2.3f, 0.6f);
-        mirror.SetColor("_Rim", new Color(0.3f, 0.34f, 0.42f, 1f));
+        // The mirrors mirror: the night sky in them, sharp (1 Dec).
+        mirror.SetFloat("_Reflect", 0.88f);
+        mirror.SetFloat("_ReflectEdge", 0.95f);
+        mirror.SetColor("_ReflectTint", new Color(0.92f, 0.94f, 0.97f, 1f) * mirrorShine);
+        // (2 Dec) A silver sheen at a slant, so the mirrors read as metal even where little lit is in them.
+        mirror.SetColor("_Rim", new Color(0.22f, 0.24f, 0.27f, 1f));
+        _mirrorMat = mirror;
+        metal.SetFloat("_Reflect", 0.06f);
+        metal.SetFloat("_ReflectEdge", 0.3f);
+        metal.SetFloat("_ReflectBlur", 5f);
         Material box = Inside(set, new Color(0.12f, 0.13f, 0.15f, 1f), Color.black);
+        // (2 Dec) Paint and bare steel told apart by their highlights: satin paint, a broad soft
+        // sheen; machined steel brighter, a tight highlight, a little of the sky in it.
+        metal.SetFloat("_Spec", 0.25f);
+        metal.SetFloat("_Gloss", 18f);
+        Material bare = Inside(set, machined, new Color(0.004f, 0.004f, 0.005f, 1f));
+        if (Detail(bare, steel, steelNormal, 1f / 1.2f, 2.3f, 0.8f)) bare.SetFloat("_BumpStrength", 0.5f);
+        bare.SetFloat("_Spec", 0.8f);
+        bare.SetFloat("_Gloss", 70f);
+        bare.SetFloat("_Reflect", 0.12f);
+        bare.SetFloat("_ReflectEdge", 0.5f);
+        bare.SetFloat("_ReflectBlur", 3f);
+        plinth.SetFloat("_Spec", 0.06f);
+        plinth.SetFloat("_Gloss", 10f);
+        box.SetFloat("_Spec", 0.3f);
+        box.SetFloat("_Gloss", 30f);
+        // The occlusion baked into the meshes (Tools > Journey NEW > Magellan > Bake Shading), where it is.
+        bool shaded = true;
+        foreach (MeshFilter mf in scope.GetComponentsInChildren<MeshFilter>(true))
+            if (mf.sharedMesh != null && !mf.name.StartsWith("Instrument") && mf.sharedMesh.colors.Length != mf.sharedMesh.vertexCount) shaded = false;
+        if (shaded) foreach (Material m in new[] { metal, bare, plinth }) m.SetFloat("_VertexColors", 1f);
+        else Debug.Log("[EarthSummit_NEW] The Magellan telescope has no baked shading: run Tools > Journey NEW > Magellan > Bake Shading (Occlusion).", this);
         _scopeRenderers.Clear();
         foreach (Renderer r in scope.GetComponentsInChildren<Renderer>(true))
         {
-            Material body = r.name == "Base" ? plinth : r.name.StartsWith("Instrument") ? box : metal;
+            Material body = r.name == "Base" ? plinth : r.name.StartsWith("Instrument") ? box
+                          : r.name.StartsWith("Elevation Disc") ? bare : metal;
             var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
             for (int i = 0; i < mats.Length; i++) mats[i] = i == 0 ? body : mirror;
             r.sharedMaterials = mats;
@@ -1199,6 +1562,8 @@ public class EarthSummit_NEW : MonoBehaviour
         foreach (Transform t in scope.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = gameObject.layer;
 
         _path = scope.GetComponent<MagellanLightPath_NEW>();
+        if (interiorLights) BuildInteriorLights(set, holder);
+        if (slotLight) BuildSlotLight(holder);
         if (_path != null && _path.Tube != null)
         {
             _path.UseEmissionProperty("_Emission");
@@ -1234,7 +1599,7 @@ public class EarthSummit_NEW : MonoBehaviour
 
     void PlaceEnclosure(Transform where, Enclosure e, Material trim, Material floorMat, Material lining, Material lamp)
     {
-        Part("Enclosure", e.shell, _setDome, where);
+        Part("Enclosure", e.shell, _shellMat != null ? _shellMat : _setDome, where);
         Part("Drum", e.drum, _setDome, where);
         Part("Louvres and seams", e.trims, trim, where);
         Part("Floor", e.floor, floorMat, where);
@@ -1258,7 +1623,7 @@ public class EarthSummit_NEW : MonoBehaviour
     {
         var e = new Enclosure();
         Color legs = Grey(0.47f), braces = Grey(0.44f), walls = Grey(0.5f), deck = Grey(0.4f), ledge = Grey(0.46f),
-              hood = Grey(0.48f), annex = Grey(0.49f), rails = Grey(0.47f);
+              hood = Grey(0.2f), annex = Grey(0.49f), rails = Grey(0.47f);
         const float legR = 10.6f, legTop = 4f, deckTop = 4.4f, deckR = 14f;
         const float lowR = 11.5f, lowTop = 12.9f;               // the fixed lower octagon
         const float upR = 13f, hoodFrom = 24f, hoodR = 9.5f;    // the turning upper octagon, its hood
@@ -1562,6 +1927,30 @@ public class EarthSummit_NEW : MonoBehaviour
     /// then each a little further apart (grow) out to the ends, so the ground is fine where the
     /// enclosures and the camera are and coarse far off.
     /// </summary>
+    /// <summary>The ground's height at (s, t) on a grid of rows and columns, between its vertices.</summary>
+    static float GridHeight(Vector3[] v, float[] rows, float[] cols, float s, float t)
+    {
+        int a = Lower(rows, s), b = Lower(cols, t), w = cols.Length;
+        float fa = Mathf.InverseLerp(rows[a], rows[a + 1], s), fb = Mathf.InverseLerp(cols[b], cols[b + 1], t);
+        float h0 = Mathf.Lerp(v[a * w + b].y, v[a * w + b + 1].y, fb);
+        float h1 = Mathf.Lerp(v[(a + 1) * w + b].y, v[(a + 1) * w + b + 1].y, fb);
+        return Mathf.Lerp(h0, h1, fa);
+    }
+
+    /// <summary>The i with xs[i] at most x below xs[i + 1] (clamped to the ends), xs rising.</summary>
+    static int Lower(float[] xs, float x)
+    {
+        int lo = 0, hi = xs.Length - 2;
+        if (x <= xs[0]) return 0;
+        if (x >= xs[hi + 1]) return hi;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (xs[mid] <= x) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
+
     static float[] Samples(float min, float max, float centre, float half, float step, float grow)
     {
         float a = Mathf.Clamp(centre - half, min, max), b = Mathf.Clamp(centre + half, min, max);
@@ -1710,6 +2099,7 @@ public class EarthSummit_NEW : MonoBehaviour
     /// </summary>
     float Atacama(Vector2 p, Vector2 spot, Vector2 toward, float cameraKm, Vector2 dome, float flat)
     {
+        if (realTerrain && LoadDem()) return Surveyed(p, spot, cameraKm, dome, flat);
         Vector2 d = p - spot;
         float s = Vector2.Dot(d, toward);                         // towards the city, the coast
         float t = Vector2.Dot(d, new Vector2(-toward.y, toward.x)); // across
@@ -1728,6 +2118,13 @@ public class EarthSummit_NEW : MonoBehaviour
         float rocks = Mathf.PerlinNoise(p.x * 3.1f + 5.5f, p.y * 3.1f + 9.9f) - 0.5f;
         float r = (p - dome).magnitude;
         h += hills * 0.55f * Edge(0.4f, 2.5f, r) + bumps * 0.16f * Edge(0.2f, 1.2f, r) + rocks * 0.03f;
+
+        // (1 Dec) Crests and gullies, as dry hills wear: ridged noise lifting sharp crests, and
+        // narrow gullies cut down the slopes, so the hills are not round.
+        float wear = 1f - Mathf.Abs(2f * Mathf.PerlinNoise(p.x * 0.55f + 17.3f, p.y * 0.55f + 4.9f) - 1f);
+        float gully = 1f - Mathf.Abs(2f * Mathf.PerlinNoise(p.x * 2.4f + 8.8f, p.y * 2.4f + 13.1f) - 1f);
+        gully *= gully;
+        h += (wear * wear * 0.22f - 0.08f) * Edge(0.5f, 2.5f, r) - gully * gully * 0.05f * Edge(0.3f, 1.2f, r);
 
         // Close in, the ridge's rubble: bumps a few metres high and tens across (22 Nov: the
         // ground read as smooth as a dune).
@@ -1752,6 +2149,77 @@ public class EarthSummit_NEW : MonoBehaviour
         if (flat > 0f || dome != Vector2.zero)
         {
             float near = (p - dome).magnitude;
+            if (_hasTwin) near = Mathf.Min(near, (p - _twinAt).magnitude);
+            h = Mathf.Lerp(flat, h, Edge(_flatInner, _flatOuter, near));
+        }
+        return h;
+    }
+
+    // ── Real terrain ────────────────────────────────────────────────────────
+
+    // Copernicus DEM GLO-30 round the telescope (Resources/LasCampanas_DEM_NEW.bytes): "LCDEM1",
+    // then n, the spacing in km, metres per unit, the centre's latitude and longitude; then n x n
+    // little-endian ushorts, rows south to north, columns west to east, the telescope in the
+    // middle. Made from the two 1-degree tiles S29 W071 and S30 W071 (see Models/Magellan_LCO/README.md).
+    static ushort[] _dem;
+    static int _demN;
+    static float _demSpacing, _demUnit;
+    static bool _demTried;
+    float _demOffset;
+
+    static bool LoadDem()
+    {
+        if (_dem != null) return true;
+        if (_demTried) return false;
+        _demTried = true;
+        var asset = Resources.Load<TextAsset>("LasCampanas_DEM_NEW");
+        if (asset == null) { Debug.LogWarning("[EarthSummit_NEW] No Resources/LasCampanas_DEM_NEW.bytes: the made-up hills instead."); return false; }
+        byte[] b = asset.bytes;
+        if (b.Length < 36 || b[0] != (byte)'L' || b[5] != (byte)'1') { Debug.LogWarning("[EarthSummit_NEW] LasCampanas_DEM_NEW.bytes is not a height grid."); return false; }
+        int n = System.BitConverter.ToInt32(b, 8);
+        if (n < 2 || b.Length < 36 + n * n * 2) { Debug.LogWarning("[EarthSummit_NEW] LasCampanas_DEM_NEW.bytes is cut short."); return false; }
+        _demSpacing = System.BitConverter.ToSingle(b, 12);
+        _demUnit = System.BitConverter.ToSingle(b, 16);
+        var dem = new ushort[n * n];
+        System.Buffer.BlockCopy(b, 36, dem, 0, n * n * 2);
+        _dem = dem; _demN = n;
+        Resources.UnloadAsset(asset);
+        return true;
+    }
+
+    /// <summary>The real ground's height, km above the sea, at q km east and north of the telescope.</summary>
+    static float DemKm(Vector2 q)
+    {
+        float half = (_demN - 1) * 0.5f;
+        float fx = Mathf.Clamp(q.x / _demSpacing + half, 0f, _demN - 1.001f);
+        float fy = Mathf.Clamp(q.y / _demSpacing + half, 0f, _demN - 1.001f);
+        int x = (int)fx, y = (int)fy;
+        float u = fx - x, v = fy - y;
+        int i = y * _demN + x;
+        float a = Mathf.Lerp(_dem[i], _dem[i + 1], u), c = Mathf.Lerp(_dem[i + _demN], _dem[i + _demN + 1], u);
+        return Mathf.Lerp(a, c, v) * _demUnit * 0.001f;
+    }
+
+    /// <summary>
+    /// Las Campanas as it is (2 Dec): the surveyed heights, centred on the enclosure, with only
+    /// the rubble underfoot added close in (finer than 30 m), the pads levelled, and the ground
+    /// kept below the camera where it stands.
+    /// </summary>
+    float Surveyed(Vector2 p, Vector2 spot, float cameraKm, Vector2 dome, float flat)
+    {
+        float h = DemKm(p - dome) + _demOffset;
+        float r = (p - dome).magnitude;
+        float rubble = Edge(2f, 0.4f, r) * realTerrainRubble;
+        if (rubble > 0f)
+            h += ((Mathf.PerlinNoise(p.x * 18f + 1.3f, p.y * 18f + 7.1f) - 0.5f) * 0.008f +
+                  (Mathf.PerlinNoise(p.x * 55f + 4.2f, p.y * 55f + 0.6f) - 0.5f) * 0.0025f) * rubble;
+        // Between the 30 m samples, a little rock everywhere, so slopes are not smooth planes.
+        h += (Mathf.PerlinNoise(p.x * 9f + 5.5f, p.y * 9f + 9.9f) - 0.5f) * 0.006f;
+
+        h = Mathf.Min(h, Mathf.Lerp(cameraKm - 0.012f, cameraKm + 99f, Edge(0.3f, 0.7f, (p - spot).magnitude)));
+        if (flat > 0f || dome != Vector2.zero)
+        {
+            float near = r;
             if (_hasTwin) near = Mathf.Min(near, (p - _twinAt).magnitude);
             h = Mathf.Lerp(flat, h, Edge(_flatInner, _flatOuter, near));
         }
@@ -1802,6 +2270,41 @@ public class EarthSummit_NEW : MonoBehaviour
                 uv[a * (nAcross + 1) + b] = new Vector2((lon - _rect.x) / (_rect.z - _rect.x), (lat - _rect.y) / (_rect.w - _rect.y));
             }
         }
+        }
+
+        // Las Campanas (1 Dec): the low moon's shadows and the hollows' shade, baked into the
+        // ground's vertex colour (alpha: how much moon reaches; colour: darker in hollows), by
+        // walking from each vertex towards the moon over the grid's own heights. A smooth hill
+        // under a high moon was what read as plastic.
+        if (LasCampanas && colours != null && rows != null && cols != null)
+        {
+            Vector3 m = _frame.InverseTransformDirection(MoonDir());
+            Vector2 mh = new Vector2(m.x, m.z);
+            float tanEl = m.y / Mathf.Max(mh.magnitude, 1e-4f);
+            mh.Normalize();
+            float ms = Vector2.Dot(mh, toward), mt = Vector2.Dot(mh, perp);
+            int w = nAcross + 1;
+            for (int a = 0; a <= nAlong; a++)
+            {
+                if (budget.ElapsedMilliseconds > 4) { yield return null; budget.Restart(); }
+                for (int b = 0; b <= nAcross; b++)
+                {
+                    int at = a * w + b;
+                    float h0 = vertices[at].y;
+                    float lit = 1f, dist = 0.004f;
+                    for (int step = 0; step < 24 && lit > 0f; step++)
+                    {
+                        dist *= 1.32f;
+                        float above = GridHeight(vertices, rows, cols, rows[a] + ms * dist, cols[b] + mt * dist) - (h0 + dist * tanEl);
+                        lit = Mathf.Min(lit, 1f - Mathf.Clamp01(above / (0.002f + dist * 0.03f)));
+                    }
+                    int a0 = Mathf.Max(a - 4, 0), a1 = Mathf.Min(a + 4, nAlong), b0 = Mathf.Max(b - 4, 0), b1 = Mathf.Min(b + 4, nAcross);
+                    float round = (vertices[a0 * w + b].y + vertices[a1 * w + b].y + vertices[a * w + b0].y + vertices[a * w + b1].y) * 0.25f;
+                    float hollow = Mathf.Clamp(1f + (h0 - round) * 45f, 0.55f, 1.12f);
+                    Color c = colours[at];
+                    colours[at] = new Color(c.r * hollow, c.g * hollow, c.b * hollow, Mathf.Lerp(0.08f, 1f, lit));
+                }
+            }
         }
 
         var triangles = new int[nAlong * nAcross * 6];
@@ -2025,6 +2528,448 @@ public class EarthSummit_NEW : MonoBehaviour
     /// little all round, no city, and a light of its own. (16 Nov: a dim red light all round
     /// turned the telescope a dark red into the dark; now it is grey metal, lit from above.)
     /// </summary>
+    IEnumerator ShowLocation()
+    {
+        yield return new WaitForSeconds(locationDelay);
+        if (_inside || _card != null) yield break;
+        _card = LocationCard_NEW.Show(new LocationCard_NEW.Lines
+        {
+            tag = "", title = locationTitle, place = locationPlace, data = locationData,
+        }, locationHold, gameObject.layer, locationSize);
+    }
+
+    static readonly int SummitTimeId = Shader.PropertyToID("_SummitTime");
+    PP.PostProcessVolume _exposure;
+
+    /// <summary>The wall's shared clock where there is one (getReal3D), so every copy moves alike; else Unity's.</summary>
+    static float SyncedTime()
+    {
+        if (!GetReal3DRuntime_NEW.LaunchedByGetReal3D) return Time.time;
+        try { return (float)getReal3D.Cluster.time; }
+        catch (System.Exception) { return Time.time; }
+    }
+
+    /// <summary>
+    /// (2 Dec) Chile's own exposure, over the journey's global grade (-1.27), on a volume of the
+    /// camera's own: faded in by Update as the ground shot starts.
+    /// </summary>
+    void MakeExposure()
+    {
+        if (_exposure != null) return;
+        Camera cam = GetReal3DView_NEW.ScreenCamera;
+        PP.PostProcessLayer layer = cam != null ? cam.GetComponent<PP.PostProcessLayer>() : null;
+        if (layer == null || layer.volumeLayer.value == 0) return;
+        int bit = 0;
+        while (bit < 31 && (layer.volumeLayer.value & (1 << bit)) == 0) bit++;
+        var grade = ScriptableObject.CreateInstance<PP.ColorGrading>();
+        grade.enabled.Override(true);
+        grade.postExposure.Override(chileExposure);
+        _exposure = PP.PostProcessManager.instance.QuickVolume(bit, 60f, grade);
+        _exposure.weight = 0f;
+    }
+
+    /// <summary>
+    /// (2 Dec) The camanchaca, the coast's sea of cloud, a flat deck at cloudSeaKm under the
+    /// summit, thick towards the coast and gone inland (SummitClouds_NEW). Frame km.
+    /// </summary>
+    void BuildCloudSea(Vector2 spot, Vector2 toward)
+    {
+        Shader shader = Resources.Load<Shader>("SummitClouds_NEW");
+        if (shader == null) { Debug.LogWarning("[EarthSummit_NEW] Resources/SummitClouds_NEW is missing: no sea of cloud.", this); return; }
+        const int around = 64;
+        const float radius = 45f;
+        var v = new List<Vector3> { new Vector3(spot.x, cloudSeaKm, spot.y) };
+        var tri = new List<int>();
+        for (int k = 0; k <= around; k++)
+        {
+            float a = k / (float)around * Mathf.PI * 2f;
+            v.Add(new Vector3(spot.x + Mathf.Cos(a) * radius, cloudSeaKm, spot.y + Mathf.Sin(a) * radius));
+            if (k > 0) tri.AddRange(new[] { 0, k + 1, k });
+        }
+        var mesh = new Mesh { name = "Cloud sea" };
+        mesh.SetVertices(v);
+        mesh.SetTriangles(tri, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        _made.Add(mesh);
+        var mat = new Material(shader) { hideFlags = Built };
+        _made.Add(mat);
+        mat.SetVector("_MoonDir", MoonDir());
+        mat.SetColor("_MoonColor", moonlight * chileMoon * 0.8f);
+        mat.SetColor("_Ambient", atacamaSkyLight * chileShadows * 0.6f);
+        mat.SetColor("_HazeColor", chileHorizon);
+        mat.SetVector("_ToCoast", new Vector4(toward.x, toward.y, 2f, 12f));
+        mat.SetVector("_Centre", new Vector4(spot.x, spot.y, 0f, 0f));
+        mat.SetVector("_Wind", new Vector4(-toward.x * cloudSeaWind, -toward.y * cloudSeaWind, 0f, 0f));
+        _setMaterials.Add(mat);   // _KmToWorld kept up to date with the rest
+        Part("Cloud sea", mesh, mat, _frame);
+    }
+
+    static readonly int BeamPosId = Shader.PropertyToID("_SummitBeamPos");
+    static readonly int BeamColorId = Shader.PropertyToID("_SummitBeamColor");
+
+    /// <summary>(2 Dec) The light at the head of the beam, for SummitSet_NEW: while it runs inside, else none.</summary>
+    void UpdateBeamLight()
+    {
+        Vector3 at = Vector3.zero;
+        float radius = 0f, strength = 0f;
+        bool on = _inside && _path != null && _path.HeadLight(out at, out radius, out strength);
+        if (on && strength > 0f)
+        {
+            float metre = _dome.lossyScale.x;
+            Shader.SetGlobalVector(BeamPosId, new Vector4(at.x, at.y, at.z, radius * 1.2f + beamLightReach * metre));
+            Color c = beamLight * strength;
+            c.a = 1f;
+            Shader.SetGlobalColor(BeamColorId, c);
+        }
+        else Shader.SetGlobalColor(BeamColorId, Color.clear);
+    }
+
+    /// <summary>
+    /// (2 Dec) The moon's light in through the slot, the way the inside is lit (Inside: from above
+    /// and in front): a soft slanted column of lit air from the slot to the floor, its section
+    /// some 6 by 3 m, and dust drifting in it. Metres, in the enclosure's frame.
+    /// </summary>
+    void BuildSlotLight(Transform holder)
+    {
+        Shader shaftShader = Resources.Load<Shader>("SummitShaft_NEW"), dustShader = Resources.Load<Shader>("SummitDust_NEW");
+        if (shaftShader == null || dustShader == null) { Debug.LogWarning("[EarthSummit_NEW] Resources/SummitShaft_NEW or SummitDust_NEW is missing: no light through the slot.", this); return; }
+        float metre = _dome.lossyScale.x;
+        Vector3 l = new Vector3(0.15f, 0.85f, 0.5f).normalized;          // towards the light, as Inside has it
+        Vector3 top = new Vector3(2.5f, EnclosureTop - 1f, 3f);
+        float length = (top.y - EnclosureFloor) / l.y;
+        Vector3 a1 = (Vector3.right - l * Vector3.Dot(Vector3.right, l)).normalized, a2 = Vector3.Cross(l, a1);
+        const float w1 = 3.2f, w2 = 1.6f;
+        const int sides = 16;
+
+        var v = new List<Vector3>(); var nr = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+        for (int k = 0; k <= sides; k++)
+        {
+            float a = k / (float)sides * Mathf.PI * 2f;
+            Vector3 rim = a1 * (Mathf.Cos(a) * w1) + a2 * (Mathf.Sin(a) * w2);
+            Vector3 outN = (a1 * (Mathf.Cos(a) / w1) + a2 * (Mathf.Sin(a) / w2)).normalized;
+            v.Add(top + rim); nr.Add(outN); uv.Add(new Vector2(k / (float)sides, 0f));
+            v.Add(top - l * length + rim * 1.25f); nr.Add(outN); uv.Add(new Vector2(k / (float)sides, 1f));
+        }
+        for (int k = 0; k < sides; k++)
+        {
+            int t0 = k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3;
+            Vector3 outN = nr[t0] + nr[t1];
+            AddFacing(tri, v, t0, b0, b1, outN);
+            AddFacing(tri, v, t0, b1, t1, outN);
+        }
+        var shaft = new Mesh { name = "Slot light" };
+        shaft.SetVertices(v); shaft.SetNormals(nr); shaft.SetUVs(0, uv); shaft.SetTriangles(tri, 0);
+        shaft.RecalculateBounds();
+        _made.Add(shaft);
+        var shaftMat = new Material(shaftShader) { hideFlags = Built };
+        _made.Add(shaftMat);
+        shaftMat.SetColor("_Color", slotLightColour);
+        shaftMat.SetFloat("_Near", 2f * metre);
+        Part("Slot light", shaft, shaftMat, holder);
+
+        if (dustMotes <= 0) return;
+        var rng = new System.Random(2380);
+        var dv = new List<Vector3>(); var duv = new List<Vector2>(); var dseed = new List<Vector2>(); var dt = new List<int>();
+        for (int i = 0; i < dustMotes; i++)
+        {
+            float along = (float)rng.NextDouble();
+            float ang = (float)rng.NextDouble() * Mathf.PI * 2f, rad = Mathf.Sqrt((float)rng.NextDouble()) * 0.85f;
+            float widen = Mathf.Lerp(1f, 1.25f, along);
+            Vector3 p = top - l * (length * along) + (a1 * (Mathf.Cos(ang) * w1) + a2 * (Mathf.Sin(ang) * w2)) * rad * widen;
+            float seed = (float)rng.NextDouble();
+            int b = dv.Count;
+            foreach (Vector2 c in new[] { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(1, 1), new Vector2(-1, 1) })
+            { dv.Add(p); duv.Add(c); dseed.Add(new Vector2(seed, 0f)); }
+            dt.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+        }
+        var dust = new Mesh { name = "Slot dust", indexFormat = dv.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+        dust.SetVertices(dv); dust.SetUVs(0, duv); dust.SetUVs(1, dseed); dust.SetTriangles(dt, 0);
+        dust.RecalculateBounds();
+        Bounds bounds = dust.bounds; bounds.Expand(3f); dust.bounds = bounds;
+        _made.Add(dust);
+        var dustMat = new Material(dustShader) { hideFlags = Built };
+        _made.Add(dustMat);
+        dustMat.SetColor("_Color", dustColour);
+        dustMat.SetFloat("_Size", 0.03f);
+        dustMat.SetFloat("_Drift", 0.5f);
+        dustMat.SetFloat("_Near", 1.5f * metre);
+        Part("Slot dust", dust, dustMat, holder);
+    }
+
+    /// <summary>The triangle a, b, c, wound to face along outward.</summary>
+    static void AddFacing(List<int> tri, List<Vector3> v, int a, int b, int c, Vector3 outward)
+    {
+        if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), outward) >= 0f) tri.AddRange(new[] { a, b, c });
+        else tri.AddRange(new[] { a, c, b });
+    }
+
+    /// <summary>A material that only glows, in colour c (HDR).</summary>
+    Material Glow(Shader set, Color c)
+    {
+        Material m = Lit(set, Color.black);
+        m.SetColor("_Rim", Color.black);
+        m.SetColor("_Emission", c);
+        return m;
+    }
+
+    /// <summary>
+    /// (2 Dec) What lights an enclosure while it observes, and no more: white light is kept out.
+    /// Status LEDs, green with a few amber, in columns on two electronics racks by the instrument
+    /// and on the instrument's own face; small red step lights round the floor's edge; and the
+    /// floor grating round the pier showing a warm glow from the level below through its slots.
+    /// Metres, in the enclosure's frame (the instrument at +x).
+    /// </summary>
+    void BuildInteriorLights(Shader set, Transform holder)
+    {
+        float floor = EnclosureFloor;
+        var rv = new List<Vector3>(); var rt = new List<int>();
+        var gv = new List<Vector3>(); var gt = new List<int>();
+        var av = new List<Vector3>(); var at = new List<int>();
+        var sv = new List<Vector3>(); var st = new List<int>();
+        var fv = new List<Vector3>(); var ft = new List<int>();
+        var rng = new System.Random(65);
+
+        // Two racks on the instrument's side, against the wall, facing the middle.
+        foreach (float deg in new[] { -28f, -48f })
+        {
+            float a = deg * Mathf.Deg2Rad;
+            Vector3 outDir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Vector3 face = -outDir, side = new Vector3(face.z, 0f, -face.x);
+            Vector3 c = outDir * 9.6f + Vector3.up * (floor + 1.0f);
+            OBox(rv, rt, c, side, Vector3.up, face, new Vector3(0.7f, 2.0f, 0.8f));
+            // LEDs on its front: three columns.
+            for (int col = 0; col < 3; col++)
+                for (int row = 0; row < 9; row++)
+                {
+                    bool amber = rng.NextDouble() < 0.18;
+                    Vector3 p = c + face * 0.41f + side * ((col - 1) * 0.16f) + Vector3.up * (0.75f - row * 0.17f);
+                    OBox(amber ? av : gv, amber ? at : gt, p, side, Vector3.up, face, new Vector3(0.035f, 0.035f, 0.02f));
+                }
+        }
+
+        // The instrument's own panel: a short row towards the camera's side.
+        if (_path != null)
+        {
+            Vector3 f = holder.InverseTransformPoint(_path.OpticsPoint(3));
+            for (int i = 0; i < 6; i++)
+                OBox(i == 4 ? av : gv, i == 4 ? at : gt, f + new Vector3(0.3f + i * 0.09f, -0.9f, 1.05f),
+                     Vector3.right, Vector3.up, Vector3.forward, new Vector3(0.04f, 0.04f, 0.03f));
+        }
+
+        // Red step lights low round the floor's edge, every 2 m or so.
+        for (int i = 0; i < 28; i++)
+        {
+            float a = i / 28f * Mathf.PI * 2f;
+            Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            OBox(sv, st, d * 10.3f + Vector3.up * (floor + 0.08f), new Vector3(d.z, 0f, -d.x), Vector3.up, d, new Vector3(0.12f, 0.04f, 0.04f));
+        }
+
+        // The grating round the pier: thin slots of warm light from below, rings and spokes.
+        foreach (float r in new[] { 5.2f, 6.4f, 7.6f })
+            for (int i = 0; i < 48; i++)
+            {
+                float a = (i + 0.5f) / 48f * Mathf.PI * 2f;
+                Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                float len = 2f * Mathf.PI * r / 48f * 0.8f;
+                OBox(fv, ft, d * r + Vector3.up * (floor + 0.01f), new Vector3(d.z, 0f, -d.x), Vector3.up, d, new Vector3(len, 0.01f, 0.05f));
+            }
+
+        Part("Electronics racks", FlatMesh("Magellan racks", rv, rt, null), Inside(set, new Color(0.08f, 0.085f, 0.09f, 1f), Color.black), holder);
+        Part("Status LEDs (green)", FlatMesh("Magellan LEDs green", gv, gt, null), Glow(set, ledGreen), holder);
+        Part("Status LEDs (amber)", FlatMesh("Magellan LEDs amber", av, at, null), Glow(set, ledAmber), holder);
+        Part("Step lights", FlatMesh("Magellan step lights", sv, st, null), Glow(set, stepRed), holder);
+        Part("Floor grating glow", FlatMesh("Magellan grating glow", fv, ft, null), Glow(set, floorGlow), holder);
+    }
+
+    /// <summary>
+    /// (2 Dec, second go) The mirrors reflect a Milky Way, staged: the sky rendered once into a
+    /// cube for them alone, with the galaxy turned for that render so its bright centre lies just
+    /// where the camera sees reflected in the primary, its band slanting across the disc, the
+    /// stars brighter. The real sky is untouched; only the mirrors carry this one. A black mirror
+    /// with the galaxy across it reads as a mirror; the dim inside of the enclosure did not.
+    /// </summary>
+    void CaptureInside(Vector3 cameraAt)
+    {
+        if (_mirrorMat == null || _path == null || _sky == null) return;
+        var cube = new RenderTexture(Mathf.Max(256, reflectionSize), Mathf.Max(256, reflectionSize), 16, RenderTextureFormat.ARGBHalf)
+        {
+            dimension = UnityEngine.Rendering.TextureDimension.Cube,
+            useMipMap = true,
+            autoGenerateMips = true,
+            hideFlags = Built,
+            name = "Mirror galaxy (reflections)"
+        };
+        _made.Add(cube);
+
+        // Where the camera sees reflected in the primary's middle, and a band through it slanting
+        // across the view.
+        Vector3 d = (_path.OpticsPoint(0) - cameraAt).normalized;
+        Vector3 r = Vector3.Reflect(d, _up).normalized;
+        Vector3 across = Vector3.Cross(_up, d).normalized;
+        across = Quaternion.AngleAxis(mirrorGalaxyTilt, r) * across;
+        Vector3 pole = Vector3.Cross(r, across).normalized;
+
+        Vector4 pole0 = _sky.GetVector("_GalPole"), a0 = _sky.GetVector("_GalA"), b0 = _sky.GetVector("_GalB");
+        Color mw0 = _sky.GetColor("_MilkyWay");
+        float stars0 = _sky.GetFloat("_StarBrightness"), reveal0 = _sky.GetFloat("_Reveal");
+        _sky.SetVector("_GalPole", pole);
+        Vector3 core = Quaternion.AngleAxis(mirrorCoreOffset, pole) * r;   // along the band, still through r
+        _sky.SetVector("_GalA", core);
+        _sky.SetVector("_GalB", Vector3.Cross(pole, core));
+        _sky.SetColor("_MilkyWay", mw0 * mirrorGalaxyGain);
+        _sky.SetFloat("_StarBrightness", stars0 * mirrorStars);
+        _sky.SetFloat("_Reveal", 1f);
+
+        var go = new GameObject("Mirror galaxy capture") { hideFlags = HideFlags.HideAndDontSave };
+        var cam = go.AddComponent<Camera>();
+        cam.enabled = false;
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.cullingMask = 0;
+        cam.allowHDR = true;
+        go.AddComponent<Skybox>().material = _sky;
+        cam.RenderToCubemap(cube);
+        Kill(go);
+
+        _sky.SetVector("_GalPole", pole0);
+        _sky.SetVector("_GalA", a0);
+        _sky.SetVector("_GalB", b0);
+        _sky.SetColor("_MilkyWay", mw0);
+        _sky.SetFloat("_StarBrightness", stars0);
+        _sky.SetFloat("_Reveal", reveal0);
+        _mirrorMat.SetTexture("_SkyCube", cube);
+        _mirrorMat.SetFloat("_ReflectBlur", mirrorSoftness);
+    }
+
+    /// <summary>
+    /// (2 Dec) A label by each mirror and the instrument, off to the camera's side of it with a
+    /// thin line in to it, coming in as the light reaches each (MagellanLightPath_NEW.HasReached).
+    /// World-space text, so it is in the wall's own depth like the telescope.
+    /// </summary>
+    void BuildOpticsLabels()
+    {
+        foreach (TextMeshPro t in _labels) if (t != null) Kill(t.gameObject);
+        foreach (LineRenderer l in _leaders) if (l != null) Kill(l.gameObject);
+        _labels.Clear(); _leaders.Clear(); _panels.Clear();
+        if (!opticsLabels || _path == null || _holder == null) return;
+        if (_leaderMat == null)
+        {
+            Shader sh = Resources.Load<Shader>("MagellanLight_NEW");
+            if (sh != null) { _leaderMat = new Material(sh) { hideFlags = Built }; _made.Add(_leaderMat); _leaderMat.SetColor("_Color", Color.white); _leaderMat.SetFloat("_Occluded", 0.7f); }
+        }
+        for (int k = 0; k < 4 && k < opticsNames.Length; k++)
+        {
+            GameObject go = Make("Label: " + k);
+            go.transform.SetParent(_holder, false);
+            var tmp = go.AddComponent<TextMeshPro>();
+            tmp.text = opticsNames[k];
+            tmp.alignment = TextAlignmentOptions.Left;
+            tmp.enableWordWrapping = false;
+            tmp.fontSize = 10f;
+            Vector2 size = tmp.GetPreferredValues(tmp.text);
+            float lines = Mathf.Max(1, tmp.text.Split('\n').Length);
+            float letter = size.y / lines;
+            go.transform.localScale = Vector3.one * (opticsNameMetres / Mathf.Max(1e-3f, letter));
+            tmp.rectTransform.sizeDelta = size;
+            tmp.rectTransform.pivot = new Vector2(0f, 0.5f);
+            tmp.color = new Color(opticsLabelColour.r, opticsLabelColour.g, opticsLabelColour.b, 0f);
+            // (2 Dec) Drawn over the telescope, never cut by its truss, with a dark edge to read on it.
+            tmp.outlineWidth = 0.22f;
+            tmp.outlineColor = new Color32(0, 0, 0, 220);
+            Material fm = tmp.fontMaterial;
+            fm.SetFloat("unity_GUIZTestMode", (float)UnityEngine.Rendering.CompareFunction.Always);
+            fm.renderQueue = 4000;
+            go.layer = gameObject.layer;
+            _labels.Add(tmp);
+
+            // A dark rounded panel behind it, in the text's own units, drawn just before it.
+            if (!opticsPanels) { _panels.Add(null); goto leader; }
+            GameObject pg = Make("Panel");
+            pg.transform.SetParent(go.transform, false);
+            pg.layer = gameObject.layer;
+            float pad = letter * 0.45f;
+            Vector2 panel = size + new Vector2(pad * 2.4f, pad * 1.6f);
+            pg.AddComponent<MeshFilter>().sharedMesh = PanelQuad();
+            var pr = pg.AddComponent<MeshRenderer>();
+            Shader panelShader = Resources.Load<Shader>("SummitPanel_NEW");
+            var pm = new Material(panelShader != null ? panelShader : Shader.Find("Sprites/Default")) { hideFlags = Built };
+            _made.Add(pm);
+            pm.SetVector("_Size", new Vector4(panel.x, panel.y, panel.y * 0.3f, 0f));
+            pm.SetColor("_Color", new Color(0f, 0f, 0f, 0f));
+            pr.sharedMaterial = pm;
+            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+            pg.transform.localScale = new Vector3(panel.x, panel.y, 1f);
+            _panels.Add(pm);
+
+            leader:
+            if (!opticsLeaders) { _leaders.Add(null); _labelClock[k] = 0f; continue; }
+            GameObject lg = Make("Leader: " + k);
+            lg.transform.SetParent(_holder, false);
+            lg.layer = gameObject.layer;
+            var lr = lg.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = 2;
+            lr.widthMultiplier = 0.025f * _dome.lossyScale.x;
+            lr.sharedMaterial = _leaderMat;
+            lr.startColor = lr.endColor = new Color(1f, 1f, 1f, 0f);
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            _leaders.Add(lr);
+            _labelClock[k] = 0f;
+        }
+    }
+
+    void UpdateOpticsLabels()
+    {
+        if (_labels.Count == 0 || _path == null) return;
+        Camera cam = GetReal3DView_NEW.ScreenCamera;
+        if (cam == null) return;
+        float metre = _dome.lossyScale.x;
+        Vector3 camPos = cam.transform.position;
+        for (int k = 0; k < _labels.Count; k++)
+        {
+            TextMeshPro tmp = _labels[k];
+            if (tmp == null) continue;
+            if (_path.HasReached(k) || (k == 0 && _path.HasReached(1))) _labelClock[k] += Time.deltaTime;
+            float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_labelClock[k] / 0.6f));
+
+            // Where the part is, and the label off to the camera's right of it (left for the
+            // primary, whose right is crowded by the truss), a little up, nearer the camera.
+            Vector3 target = _path.OpticsPoint(k);
+            if (k == 0) target += Vector3.ProjectOnPlane(camPos - target, _up).normalized * (_path.PrimaryRadius * 0.6f * metre);
+            Vector3 toCam = (camPos - target).normalized;
+            Vector3 right = Vector3.Cross(_up, toCam).normalized;
+            float side = k == 0 ? -1f : 1f;
+            // The spectrograph's well above it, clear of the colours fanning out of it.
+            float lift = k == 3 ? 2.2f : 0.9f;
+            Vector3 labelAt = target + right * side * (2.6f * metre) + _up * (lift * metre) + toCam * (1.2f * metre);
+
+            Transform t = tmp.transform;
+            t.position = labelAt;
+            t.rotation = Quaternion.LookRotation(t.position - camPos, cam.transform.up);   // facing the camera
+            tmp.rectTransform.pivot = new Vector2(side > 0f ? 0f : 1f, 0.5f);
+            tmp.alignment = side > 0f ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+            tmp.color = new Color(opticsLabelColour.r, opticsLabelColour.g, opticsLabelColour.b, opticsLabelColour.a * a);
+            if (k < _panels.Count && _panels[k] != null)
+            {
+                // The panel centred on the text, whichever side it hangs from; a hair behind it.
+                Vector2 sz = tmp.rectTransform.sizeDelta, pv = tmp.rectTransform.pivot;
+                Transform pt = t.Find("Panel");
+                if (pt != null) pt.localPosition = new Vector3((0.5f - pv.x) * sz.x, (0.5f - pv.y) * sz.y, 0.01f);
+                _panels[k].SetColor("_Color", new Color(0.01f, 0.012f, 0.02f, 0.72f * a));
+            }
+
+            LineRenderer lr = _leaders[k];
+            if (lr == null) continue;
+            Vector3 from = labelAt - right * side * (0.15f * metre);
+            Vector3 to = Vector3.Lerp(from, target, a);
+            lr.SetPosition(0, from);
+            lr.SetPosition(1, to);
+            lr.startColor = lr.endColor = new Color(0.8f, 0.8f, 0.85f, 0.8f * a);
+        }
+    }
+
     Material Inside(Shader set, Color albedo, Color emission)
     {
         Material m = Lit(set, albedo);
