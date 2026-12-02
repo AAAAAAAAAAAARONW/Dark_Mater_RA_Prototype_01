@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   colorDark: {r: 0.004, g: 0.004, b: 0.008, a: 1}
   colorMid: {r: 0.008, g: 0.009, b: 0.02, a: 1}
-  colorBright: {r: 0.02, g: 0.02, b: 0.04, a: 1}
-  colorStar: {r: 0.8, g: 0.84, b: 1, a: 1}
+  colorBright: {r: 0.21711464, g: 0.21711464, b: 0.38679248, a: 1}
+  colorStar: {r: 1, g: 1, b: 1, a: 1}
   scale: 1.2
   octaves: 4
   persistence: 0.5
@@ -24,6 +24,9 @@ MonoBehaviour:
   starScale: 120
   starThreshold: 0.986
   starBrightness: 0.9
+  starTwinkle: 0
+  starTwinkleSpeed: 1.5
+  starTwinkleAmount: 0.5
   animate: 1
   speed: 0.05
   blendDuration: 0

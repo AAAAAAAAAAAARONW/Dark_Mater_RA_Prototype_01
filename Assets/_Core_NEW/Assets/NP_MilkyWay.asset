@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: NP_MilkyWay
   m_EditorClassIdentifier: 
   colorDark: {r: 0.12522249, g: 0.13766725, b: 0.1981132, a: 1}
-  colorMid: {r: 0, g: 0.040356435, b: 0.13207549, a: 1}
-  colorBright: {r: 0, g: 0.024610523, b: 0.16037738, a: 1}
-  colorStar: {r: 0.3490566, g: 0.31612673, b: 0.3490566, a: 1}
+  colorMid: {r: 0.5298594, g: 0.5987687, b: 0.764151, a: 1}
+  colorBright: {r: 1, g: 1, b: 1, a: 1}
+  colorStar: {r: 0.3301887, g: 0.26633143, b: 0.3301887, a: 1}
   scale: 1.2
   octaves: 4
   persistence: 0.5
@@ -24,6 +24,12 @@ MonoBehaviour:
   starScale: 80
   starThreshold: 0.992
   starBrightness: 1.2
+  starTwinkle: 0
+  starTwinkleSpeed: 1.5
+  starTwinkleAmount: 0.5
   animate: 1
   speed: 0.05
   blendDuration: 0
+  milkyWay: 0
+  milkyWayPole: {x: 0, y: 0.5, z: 0.866}
+  milkyWayColor: {r: 0.16, g: 0.15, b: 0.14, a: 1}
