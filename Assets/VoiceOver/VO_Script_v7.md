@@ -76,17 +76,13 @@ No story lines. Button prompts only.
 
 ### First cosmic web
 
-| ID | When | Line | ≈ |
-| --- | --- | --- | --- |
-| J3 | Entering the first cosmic web. | [in awe] This is the cosmic web, the largest structure in the universe. Its threads of gas stretch for hundreds of millions of light-years. | 9.5 s |
-
 **Dark matter moment.** Two versions; the build plays one. Version B is the default.
 
 *Version B · the dark matter starts hidden, Y shows it*
 
 | ID | When | Line | ≈ |
 | --- | --- | --- | --- |
-| J3_DMoff_Before | Straight after J3. The hint `Y · SHOW DARK MATTER` appears. | [curious] There is far too little gas here to pull itself into threads like these. Something you cannot see is holding it in place. | 10 s |
+| J3_DMoff_Before | Entering the first cosmic web. The hint `Y · SHOW DARK MATTER` appears. | [curious] There is far too little gas here to pull itself into threads like these. Something you cannot see is holding it in place. | 10 s |
 | N_J3_DMoff | If Y has not been pressed 1.5 s after the line above. | [gently] Press Y to see the dark matter. | 2.5 s |
 | J3_DMoff_After | When Y is pressed (or on its own, 6 s after the line above), as the dark matter appears. | [in awe] This is dark matter, drawn so you can see it: the invisible scaffolding of the cosmic web. There is five times more of it than ordinary matter. The gas gathers along it, a beacon that shows us where the dark matter lies. | 16 s |
 
@@ -94,7 +90,7 @@ No story lines. Button prompts only.
 
 | ID | When | Line | ≈ |
 | --- | --- | --- | --- |
-| J3_DMon_Before | Straight after J3. The hint `Y · HIDE DARK MATTER` appears. | [softly] The wider haze around these threads is dark matter, drawn so you can see it. It is the invisible scaffolding of the cosmic web, and there is five times more of it than ordinary matter. | 12 s |
+| J3_DMon_Before | Entering the first cosmic web. The hint `Y · HIDE DARK MATTER` appears. | [softly] The wider haze around these threads is dark matter, drawn so you can see it. It is the invisible scaffolding of the cosmic web, and there is five times more of it than ordinary matter. | 12 s |
 | N_J3_DMon | If Y has not been pressed 1.5 s after the line above. | [gently] Press Y to hide the dark matter. | 2.5 s |
 | J3_DMon_After | When Y is pressed (or on its own, 6 s after the line above), as the dark matter fades. | [thoughtfully] Without the drawing, only the gas remains. It gathers along that scaffolding, a beacon that shows us where the dark matter lies. | 10 s |
 
@@ -102,6 +98,7 @@ No story lines. Button prompts only.
 
 | ID | When | Line | ≈ |
 | --- | --- | --- | --- |
+| J3 | Straight after the after line (either version), with the dark matter on screen in version B. | [in awe] Now you're flying through the cosmic web, the largest structure in the universe. Its threads stretch for hundreds of millions of light-years. | 9.5 s |
 | J3b | The first time the light passes through a filament and a new line appears. Once per run. | [softly] The gas in these threads is mostly hydrogen. No stars light it, but each thread you pass through absorbs a wavelength of your light and leaves a line on your spectrum. | 12 s |
 
 ### Galaxy, ten billion years ago

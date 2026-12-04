@@ -130,6 +130,32 @@ public class TrailLook_NEW : MonoBehaviour
     static readonly int SoftDriftId = Shader.PropertyToID("_SoftDrift");
     float _speed, _spaceScale = 1f;
 
+    [Header("Stronger colours in chosen layers (journey)")]
+    [Tooltip("In the layers below (the Solar System by default) the trail's colours are pushed: more " +
+             "saturated, less dimmed by the quasar's flux, the white at the head giving way sooner, the " +
+             "halo's white veil fainter, a little brighter. Eased in and out over boostSeconds as the " +
+             "layer changes. Off: the trail looks the same everywhere.")]
+    [SerializeField] bool colourBoost = true;
+    [SerializeField] string[] boostLayers = { "SolarSystem" };
+    [Min(0.1f)] [SerializeField] float boostSeconds = 2f;
+    [Tooltip("Saturation in those layers (the material's own is 1.3).")]
+    [Range(0f, 2f)] [SerializeField] float boostSaturation = 1.9f;
+    [Tooltip("How much the real flux still dims the colours there (the material's own is 1).")]
+    [Range(0f, 1f)] [SerializeField] float boostFluxAmount = 0.35f;
+    [Tooltip("Brightness, as a multiple of the material's own.")]
+    [Range(0.5f, 2f)] [SerializeField] float boostBrightness = 1.2f;
+    [Tooltip("The white at the head comes apart into colours over this share of its usual distance.")]
+    [Range(0.1f, 1f)] [SerializeField] float boostDisperse = 0.45f;
+    [Tooltip("The halo's intensity there, as a share of haloIntensity: the halo is white and washes the colours.")]
+    [Range(0f, 1f)] [SerializeField] float boostHalo = 0.4f;
+
+    static readonly int SoftSaturationId = Shader.PropertyToID("_SoftSaturation");
+    static readonly int SoftBrightnessId = Shader.PropertyToID("_SoftBrightness");
+    LayerState_NEW _layers;
+    float _boost;
+    bool _boostBaseRead;
+    float _baseSaturation = 1.3f, _baseBrightness = 1.9f, _baseFluxAmount = 1f;
+
     Texture2D _fluxTex;
     Color32[] _fluxPx;
 
@@ -276,6 +302,8 @@ public class TrailLook_NEW : MonoBehaviour
         }
         float width = _trail.widthMultiplier * (_tapered ? 1f : _headWidthFactor);
 
+        float boost = UpdateBoost();
+
         // D, E and the head cap, on the trail's own material.
         Material mat = _trail.sharedMaterial;
         if (mat != null && mat.HasProperty(TubeId))
@@ -306,7 +334,8 @@ public class TrailLook_NEW : MonoBehaviour
                 mat.SetFloat(SoftConvergeId, converge * width);
                 mat.SetFloat(SoftDistanceId, _flown60);
                 mat.SetFloat(SoftSpaceScaleId, _spaceScale);
-                mat.SetFloat(SoftDisperseId, disperse * width);
+                mat.SetFloat(SoftDisperseId, disperse * width * Mathf.Lerp(1f, boostDisperse, boost));
+                if (!_tutorial) ApplyBoost(mat, boost);
                 if (!_tutorial && UpdateFlux())
                 {
                     mat.SetTexture(SoftFluxId, _fluxTex);
@@ -335,7 +364,7 @@ public class TrailLook_NEW : MonoBehaviour
                 float headFade = softHalo ? converge * width : 0.5f * haloWidth * width;
                 _haloMat.SetFloat(HeadFadeId, Mathf.Clamp01(headFade / Mathf.Max(length, 1e-4f)));
                 _haloMat.SetColor(ColorId, haloColor);
-                _haloMat.SetFloat(IntensityId, haloIntensity);
+                _haloMat.SetFloat(IntensityId, haloIntensity * Mathf.Lerp(1f, boostHalo, boost));
                 _haloMat.SetFloat(HollowId, 1f / haloWidth);
             }
         }
@@ -374,6 +403,47 @@ public class TrailLook_NEW : MonoBehaviour
                 _tailMat.SetFloat(IntensityId, tailGlowIntensity);
             }
         }
+    }
+
+    /// <summary>0 to 1: how far into the stronger colours of boostLayers the trail is, eased.</summary>
+    float UpdateBoost()
+    {
+        bool want = false;
+        if (colourBoost && !_tutorial)
+        {
+            if (_layers == null) _layers = FindObjectOfType<LayerState_NEW>();
+            string id = _layers != null ? _layers.CurrentLayerId : null;
+            if (id != null && boostLayers != null)
+                foreach (string l in boostLayers) if (l == id) { want = true; break; }
+        }
+        _boost = Mathf.MoveTowards(_boost, want ? 1f : 0f, Time.deltaTime / boostSeconds);
+        return Mathf.SmoothStep(0f, 1f, _boost);
+    }
+
+    /// <summary>The boost on the trail's material, from its own values (read once, put back on disable).</summary>
+    void ApplyBoost(Material mat, float boost)
+    {
+        if (!_boostBaseRead)
+        {
+            if (mat.HasProperty(SoftSaturationId)) _baseSaturation = mat.GetFloat(SoftSaturationId);
+            if (mat.HasProperty(SoftBrightnessId)) _baseBrightness = mat.GetFloat(SoftBrightnessId);
+            if (mat.HasProperty(SoftFluxAmountId)) _baseFluxAmount = mat.GetFloat(SoftFluxAmountId);
+            _boostBaseRead = true;
+        }
+        mat.SetFloat(SoftSaturationId, Mathf.Lerp(_baseSaturation, boostSaturation, boost));
+        mat.SetFloat(SoftBrightnessId, _baseBrightness * Mathf.Lerp(1f, boostBrightness, boost));
+        mat.SetFloat(SoftFluxAmountId, Mathf.Lerp(_baseFluxAmount, boostFluxAmount, boost));
+    }
+
+    /// <summary>The material's own values back: it is a shared asset, and play mode must not leave it changed.</summary>
+    void RestoreBoost()
+    {
+        if (!_boostBaseRead || _trail == null) return;
+        Material mat = _trail.sharedMaterial;
+        if (mat == null) return;
+        mat.SetFloat(SoftSaturationId, _baseSaturation);
+        mat.SetFloat(SoftBrightnessId, _baseBrightness);
+        mat.SetFloat(SoftFluxAmountId, _baseFluxAmount);
     }
 
     /// <summary>
@@ -473,6 +543,7 @@ public class TrailLook_NEW : MonoBehaviour
             mat.SetFloat(FlowAmountId, 0f);
             mat.SetFloat(HeadSoftId, 0f);
         }
+        RestoreBoost();
         if (_tapered && _ownCurve != null)
         {
             _trail.widthCurve = _ownCurve;
