@@ -377,9 +377,16 @@ public class EarthSummit_NEW : MonoBehaviour
     [Tooltip("How thick at its thickest: 1 hides everything.")]
     [Range(0f, 1f)] [SerializeField] float veilStrength = 0.88f;
     [SerializeField] Color veilHigh = new Color(0.05f, 0.08f, 0.17f, 1f);
-    [Tooltip("The cloud below (3 Dec: pale blue-grey; it was the warm brown of city light).")]
-    [SerializeField] Color veilCloud = new Color(0.15f, 0.17f, 0.21f, 1f);
+    [Tooltip("The cloud below (3 Dec: pale blue-grey; it was the warm brown of city light). 4 Dec: lighter, " +
+             "moonlit - at 0.15 it read as the screen going dark, not as cloud.")]
+    [SerializeField] Color veilCloud = new Color(0.34f, 0.37f, 0.43f, 1f);
     [Range(0f, 1f)] [SerializeField] float veilWisps = 0.6f;
+    [Tooltip("(4 Dec) The cloud also laid flat over the whole screen, as thick as the veil, over everything the " +
+             "cameras draw (post exposure included) and under the HUD: the veil sphere alone did not show in " +
+             "PC_Journey, and the cut to the ground showed. Off: the sphere alone, as before.")]
+    [SerializeField] bool screenCloud = true;
+    [Tooltip("The screen cloud's streaks drifting up past the camera as it falls: how strong.")]
+    [Range(0f, 1f)] [SerializeField] float screenCloudWisps = 0.5f;
     [Tooltip("(3 Dec) Into the cloud the light fades away as the cloud thickens to whole; behind whole cloud the " +
              "picture cuts to the ground, the cloud holds this long, then clears over veilOutSeconds, and the light " +
              "comes back as it does.")]
@@ -640,13 +647,24 @@ public class EarthSummit_NEW : MonoBehaviour
             if (_cloudClock >= 0f) _cloudClock += Time.deltaTime;
             float timed = _cloudClock >= 0f ? Mathf.SmoothStep(0f, 1f, _cloudClock / cloudInSeconds) : 0f;
             thick = Mathf.Max(thick, Mathf.Max(timed, Edge(cloudSolidByKm * 2f, cloudSolidByKm, alt)));
+            // (4 Dec) Never thinner on the way down: the air's own thickness (the first line) goes
+            // from veilStrength to nothing between veilHoldKm and veilClearKm, before the clock or
+            // the height had closed the cloud, and it thinned mid-cloud and showed the camera.
+            if (_cloudClock >= 0f) thick = Mathf.Max(thick, _veilAtCut);
         }
-        if (_watching) thick = _veilAtCut * (1f - Edge(veilHoldSeconds, veilHoldSeconds + veilOutSeconds, Time.time - _watchStart));
+        if (_watching)
+        {
+            // By a clock that a slow frame cannot jump (the ground's first frames are drawn behind
+            // the cloud), so the hold is never skipped and the cloud never snaps thin.
+            _watchClock += Mathf.Min(Time.deltaTime, 1f / 30f);
+            thick = _veilAtCut * (1f - Edge(veilHoldSeconds, veilHoldSeconds + veilOutSeconds, _watchClock));
+        }
         else _veilAtCut = thick;
         // The light: fading as the cloud closes round it, gone in whole cloud; back as it clears.
         _lightShow = _watching ? Edge(0.15f, 0.7f, 1f - thick) : 1f - Edge(0.35f, 0.9f, thick);
         bool on = eye != null && thick > 0.002f;
         _veil.gameObject.SetActive(on);
+        ScreenCloud(on ? thick : 0f);
         if (!on) return;
 
         // Big enough that every camera (the wall's too) is inside it however far one frame
@@ -661,7 +679,98 @@ public class EarthSummit_NEW : MonoBehaviour
         _veilMaterial.SetFloat("_Scroll", _veilScroll);
     }
 
-    float _veilAtCut = 0f, _veilScroll, _lightShow = 1f, _cloudClock = -1f, _cloudFrom;
+    float _veilAtCut = 0f, _veilScroll, _lightShow = 1f, _cloudClock = -1f, _cloudFrom, _watchClock;
+    Canvas _screenCloud;
+    UnityEngine.UI.RawImage _screenBase, _screenWisps;
+    float _screenScroll;
+
+    /// <summary>
+    /// (4 Dec) The cloud flat over the screen: a ScreenSpaceOverlay canvas drawn after every
+    /// camera, so nothing in the world (the atmosphere, the ground's cloud sea, a second
+    /// camera, the post exposure) can show through it or darken it. Under the HUD.
+    /// </summary>
+    void BuildScreenCloud()
+    {
+        if (!screenCloud) return;
+        var canvasGo = new GameObject("Screen cloud") { hideFlags = Built };
+        _made.Add(canvasGo);
+        _screenCloud = canvasGo.AddComponent<Canvas>();
+        _screenCloud.renderMode = RenderMode.ScreenSpaceOverlay;
+        _screenCloud.sortingOrder = -900;
+        _screenBase = ScreenLayer(canvasGo.transform, "Cloud", null);
+        Texture2D wisps = CloudTexture();
+        _made.Add(wisps);
+        _screenWisps = ScreenLayer(canvasGo.transform, "Wisps", wisps);
+        canvasGo.SetActive(false);
+    }
+
+    static UnityEngine.UI.RawImage ScreenLayer(Transform parent, string name, Texture texture)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var image = go.AddComponent<UnityEngine.UI.RawImage>();
+        image.texture = texture;
+        image.raycastTarget = false;
+        var rt = image.rectTransform;
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        return image;
+    }
+
+    /// <summary>Soft grey cloud, tiling both ways (value noise on wrapped grids), white where thick.</summary>
+    static Texture2D CloudTexture()
+    {
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Screen cloud", wrapMode = TextureWrapMode.Repeat, hideFlags = Built };
+        var random = new System.Random(4122026);
+        int[] cells = { 4, 8, 16 };
+        float[] weights = { 0.55f, 0.3f, 0.15f };
+        var grids = new float[cells.Length][];
+        for (int o = 0; o < cells.Length; o++)
+        {
+            grids[o] = new float[cells[o] * cells[o]];
+            for (int i = 0; i < grids[o].Length; i++) grids[o][i] = (float)random.NextDouble();
+        }
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float n = 0f;
+            for (int o = 0; o < cells.Length; o++)
+            {
+                int c = cells[o];
+                float fx = x * c / (float)size, fy = y * c / (float)size;
+                int x0 = (int)fx, y0 = (int)fy;
+                float tx = Mathf.SmoothStep(0f, 1f, fx - x0), ty = Mathf.SmoothStep(0f, 1f, fy - y0);
+                float[] g = grids[o];
+                float a = g[(y0 % c) * c + x0 % c], b = g[(y0 % c) * c + (x0 + 1) % c];
+                float d = g[((y0 + 1) % c) * c + x0 % c], e = g[((y0 + 1) % c) * c + (x0 + 1) % c];
+                n += weights[o] * Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(d, e, tx), ty);
+            }
+            byte v = (byte)(255f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.75f, n)));
+            pixels[y * size + x] = new Color32(255, 255, 255, v);
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(true, true);
+        return tex;
+    }
+
+    /// <summary>The screen cloud as thick as the veil; the wisps stream up while falling, drift once on the ground.</summary>
+    void ScreenCloud(float thick)
+    {
+        if (_screenCloud == null) return;
+        bool on = thick > 0.002f;
+        if (_screenCloud.gameObject.activeSelf != on) _screenCloud.gameObject.SetActive(on);
+        if (!on) return;
+        Color c = veilCloud;
+        _screenBase.color = new Color(c.r, c.g, c.b, thick);
+        // The same speed through the cut and the clearing (4 Dec: it all but stopped at the cut,
+        // and the cloud froze as it faded).
+        _screenScroll += Time.deltaTime * 0.35f;
+        _screenWisps.uvRect = new Rect(0.13f * _screenScroll, -_screenScroll, 1.6f, 0.9f);
+        Color w = Color.Lerp(c, Color.white, 0.35f);
+        _screenWisps.color = new Color(w.r, w.g, w.b, thick * screenCloudWisps);
+    }
     RenderTexture _fadeFrame;
     UnityEngine.UI.RawImage _fadeImage;
     float _fadeStart = -1f;
@@ -734,6 +843,7 @@ public class EarthSummit_NEW : MonoBehaviour
         GameObject go = Part("Entry veil", sphere, _veilMaterial, null);
         _veil = go.transform;
         go.SetActive(false);
+        BuildScreenCloud();
     }
 
     // While the debug overlay is on (F1), what the summit is doing, under the layer panel:
@@ -804,6 +914,9 @@ public class EarthSummit_NEW : MonoBehaviour
         _road.Clear();
         _veil = null;
         _veilMaterial = null;
+        _screenCloud = null;
+        _screenBase = _screenWisps = null;
+        _screenScroll = 0f;
         _reachedClock = _cutClock = 0f;
         _built = _ending = _entered = _cut = _sphereHidden = false;
     }
@@ -1299,6 +1412,7 @@ public class EarthSummit_NEW : MonoBehaviour
         CaptureForCrossfade();
         _watching = true;
         _watchStart = Time.time;
+        _watchClock = 0f;
         _outsideVcam = NewVcam("VCam_Ground", _frame.TransformPoint(_stand), _cutTo, -1f, outsideFov);
         // Hung in the frame, as the enclosures are (22 Nov): while the world still grows, Earth's
         // centre is some 190,000 units off, and placed through it each frame the camera and the

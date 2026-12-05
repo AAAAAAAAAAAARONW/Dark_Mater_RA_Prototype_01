@@ -354135,7 +354135,7 @@ MonoBehaviour:
   veilClearKm: 6
   veilStrength: 0.88
   veilHigh: {r: 0.05, g: 0.08, b: 0.17, a: 1}
-  veilCloud: {r: 0.15, g: 0.17, b: 0.21, a: 1}
+  veilCloud: {r: 0.34, g: 0.37, b: 0.43, a: 1}
   veilWisps: 0.6
   veilHoldSeconds: 0.8
   cloudInSeconds: 3

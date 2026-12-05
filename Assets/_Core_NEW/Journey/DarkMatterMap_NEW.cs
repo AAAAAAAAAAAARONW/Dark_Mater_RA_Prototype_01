@@ -84,6 +84,15 @@ public class DarkMatterMap_NEW : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float darkMatterOpacity = 0.95f;
     [Tooltip("How much the gas-like noise breaks up the haze (0 = smooth).")]
     [Range(0f, 1f)] [SerializeField] float darkMatterNoise = 0.55f;
+    [Header("Voids on the path")]
+    [Tooltip("Where the path runs through a void (a wide gap between lines), clear the dark matter along " +
+             "the line there, so the voids above and below open into each other through the line.")]
+    [SerializeField] bool carveVoids = true;
+    [Tooltip("The path is in a void in every gap between neighbouring lines at least this wide, as a " +
+             "fraction of the bar. Smaller = more voids on the line.")]
+    [Range(0.005f, 0.2f)] [SerializeField] float minVoidGap = 0.045f;
+    [Tooltip("Dark matter kept round each line's gas, as a fraction of the bar.")]
+    [Range(0f, 0.02f)] [SerializeField] float voidMargin = 0.003f;
     [SerializeField] Color quasarColour = new Color(1f, 0.96f, 0.82f, 1f);
     [SerializeField] Color labelColour = new Color(1f, 1f, 1f, 0.7f);
     [Tooltip("Thread width, as a fraction of the screen's height.")]
@@ -296,7 +305,10 @@ public class DarkMatterMap_NEW : MonoBehaviour
 
         float h = _root.rect.height;
 
-        // Dark matter haze, first so it is behind everything.
+        // Dark matter haze, first so it is behind everything. It needs the lines, for the voids between them.
+        _lineTs.Clear();
+        foreach (var p in picked) _lineTs.Add(p.Value / (float)(N - 1));
+        _lineTs.Sort();
         _hazeTex = BuildHaze(trans, N);
         _haze = new GameObject("Dark matter", typeof(RectTransform)).AddComponent<RawImage>();
         Place(_haze.rectTransform);
@@ -333,6 +345,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
         for (int k = 1; k < ts.Count; k++)
             if (ts[k] - ts[k - 1] > gap) { gap = ts[k] - ts[k - 1]; _voidT = (ts[k] + ts[k - 1]) * 0.5f; }
         if (gap < minSeparation * 3f) _voidT = -1f;
+        if (_hazeVoidT >= 0f) _voidT = _hazeVoidT;   // (4 Dec) the widest void the line runs through
 
         _quasarText = MakeText("Quasar label", quasarLabel, TextAlignmentOptions.Top, h);
         _earthText = MakeText("Earth label", earthLabel, TextAlignmentOptions.TopLeft, h);
@@ -757,6 +770,8 @@ public class DarkMatterMap_NEW : MonoBehaviour
     }
 
     float _densestT = 0.5f, _hazeWidthT = 1f;   // bar fractions: the haze's densest point, and its right edge
+    float _hazeVoidT = -1f;                     // bar fraction: the middle of the widest void on the line
+    readonly List<float> _lineTs = new List<float>();   // bar fractions of the lines, ascending
 
     // ── The haze ────────────────────────────────────────────────────────────
 
@@ -847,6 +862,39 @@ public class DarkMatterMap_NEW : MonoBehaviour
         var img = new float[W * H];
         float cy = (H - 1) * 0.5f;
 
+        // (4 Dec) Where the line runs through a void: every gap between neighbouring lines wider than
+        // minVoidGap (the light crossed no gas there). The web is drawn exactly as before; only what
+        // would lie along the line over those gaps is left out, so the voids above and below open
+        // into each other through the line.
+        var mask = new float[W];
+        var gaps = new List<Vector4>();   // x from, x to, open on the left (0/1), open on the right (0/1)
+        _hazeVoidT = -1f;
+        if (carveVoids && _lineTs.Count > 0)
+        {
+            float toX = (W - 1) / wFrac, prev = 0f, bestLen = 0f;
+            for (int k = 0; k <= _lineTs.Count; k++)
+            {
+                float t = k < _lineTs.Count ? _lineTs[k] : wFrac;
+                if (t - prev >= minVoidGap)
+                {
+                    float a = (k == 0 ? 0f : prev + voidMargin) * toX, b = (k == _lineTs.Count ? wFrac : t - voidMargin) * toX;
+                    for (int x = Mathf.Max(0, Mathf.CeilToInt(a)); x <= Mathf.Min(W - 1, Mathf.FloorToInt(b)); x++) mask[x] = 1f;
+                    gaps.Add(new Vector4(a, b, k == 0 ? 1f : 0f, k == _lineTs.Count ? 1f : 0f));
+                    float m = (a + b) * 0.5f;
+                    if (b - a > bestLen && k > 0 && k < _lineTs.Count) { bestLen = b - a; _hazeVoidT = m / toX; }
+                }
+                prev = t;
+            }
+            var soft = new float[W];   // soften the ends by a couple of pixels
+            for (int x = 0; x < W; x++)
+            {
+                float sum = 0f; int c = 0;
+                for (int d = -2; d <= 2; d++) { int j = x + d; if (j < 0 || j >= W) continue; sum += mask[j]; c++; }
+                soft[x] = sum / c;
+            }
+            mask = soft;
+        }
+
         var nodes = new List<Vector3>();   // x, y, strength
         foreach (Vector2 kn in knots)
             nodes.Add(new Vector3(kn.x, cy + ((float)rng.NextDouble() * 2f - 1f) * H * 0.06f, kn.y));
@@ -883,6 +931,7 @@ public class DarkMatterMap_NEW : MonoBehaviour
                     int xc = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(a.x, b.x, u)), 0, W - 1);
                     if (dens[xc] < 0.3f) continue;
                 }
+                if (CrossesVoid(a, b, mask, W, cy, H * 0.1f)) continue;   // not along or across the line in a void
                 float st = Mathf.Min(a.z, b.z);
                 Stroke(img, W, H, new Vector2(a.x, a.y), new Vector2(b.x, b.y), strandW * (0.5f + 0.7f * st), 0.35f + 0.45f * st);
             }
@@ -897,6 +946,37 @@ public class DarkMatterMap_NEW : MonoBehaviour
                 float dy = (y - cy) / (H * 0.08f);
                 img[y * W + x] += 0.3f * dens[x] * Mathf.Exp(-0.5f * dy * dy);
             }
+
+        // Whatever still lies on the line over a void (the sheet, a knot's edge) is cleared, in a
+        // rounded shape: a capsule along the gap whose ends curve in toward the lines, so the dark
+        // matter beside it ends in an arc like every other void's edge, not a straight cut (4 Dec).
+        if (gaps.Count > 0)
+        {
+            var clear = new float[W * H];
+            float reach = H * 0.16f;
+            foreach (Vector4 g in gaps)
+            {
+                float R = Mathf.Min((g.y - g.x) * 0.5f, reach);
+                if (R < 1f) continue;
+                float a2 = g.z > 0f ? g.x : g.x + R, b2 = g.w > 0f ? g.y : g.y - R;
+                if (b2 < a2) a2 = b2 = (g.x + g.y) * 0.5f;
+                int xs = Mathf.Max(0, Mathf.FloorToInt(g.x - 1f)), xe = Mathf.Min(W - 1, Mathf.CeilToInt(g.y + 1f));
+                for (int y = 0; y < H; y++)
+                {
+                    float dy = (y - cy) * R / reach;
+                    for (int x = xs; x <= xe; x++)
+                    {
+                        float dx = x < a2 ? a2 - x : (x > b2 ? x - b2 : 0f);
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        float c = 1f - Mathf.Clamp01((d - R * 0.35f) / (R * 0.65f));
+                        c = c * c * (3f - 2f * c);
+                        int i = y * W + x;
+                        if (c > clear[i]) clear[i] = c;
+                    }
+                }
+            }
+            for (int i = 0; i < img.Length; i++) img[i] *= 1f - clear[i];
+        }
 
         // Like the hydrogen clouds: violet at the core, through deep purple, to black at the edge,
         // the whole of it broken up by soft noise so it reads as gas, not a smudge. Alpha blended:
@@ -962,6 +1042,19 @@ public class DarkMatterMap_NEW : MonoBehaviour
             x = x * 2.03f + 17.1f; y = y * 2.03f + 9.7f; amp *= 0.5f;
         }
         return s / norm;
+    }
+
+    /// <summary>True if the segment a-b passes near the line (within band) where the line is in a void.</summary>
+    static bool CrossesVoid(Vector3 a, Vector3 b, float[] mask, int W, float cy, float band)
+    {
+        for (int k = 0; k <= 24; k++)
+        {
+            float u = k / 24f;
+            float x = Mathf.Lerp(a.x, b.x, u), y = Mathf.Lerp(a.y, b.y, u);
+            if (Mathf.Abs(y - cy) > band) continue;
+            if (mask[Mathf.Clamp(Mathf.RoundToInt(x), 0, W - 1)] > 0.5f) return true;
+        }
+        return false;
     }
 
     /// <summary>A soft round spot at c, added into img: gaussian, radius r.</summary>

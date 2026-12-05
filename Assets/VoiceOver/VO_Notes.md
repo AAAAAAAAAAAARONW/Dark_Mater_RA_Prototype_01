@@ -254,11 +254,12 @@ To do:
 
 ## 9 · Feedback log
 
-### 3 December · J3 after the reveal
+### 3–4 December · J3 reworded
 
 | Note | What changed |
 | --- | --- |
-| J3 should be "Now you're flying through the cosmic web", said after Y shows the dark matter | Order is now before line → Y → after line → J3 → J3b. J3 drops "of gas" (the threads now on screen include the dark matter). **Not built yet:** the moment still starts from J3's onFinished on the Macro row. To do: take J3 off the Macro row's clips, start `DarkMatterMoment_NEW.Begin` on entering Macro, and have the moment say J3 (a new clip field) when its after line ends. Then re-record J3 with `--only J3` and check the Flight Path window. |
+| J3: "Now you're flying through the cosmic web" | New wording, re-recorded (8.5 s). Drops "of gas". |
+| Say J3 after Y shows the dark matter | Tried and built on 4 December, then reverted the same day: J3 stays at the web's entry, before the dark matter moment and the Y press. |
 
 ### 25 November · LARC review (Sean, Martzi)
 

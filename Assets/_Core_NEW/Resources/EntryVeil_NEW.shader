@@ -22,9 +22,13 @@ Shader "Custom/EntryVeil_NEW"
 
     SubShader
     {
-        // Before the transparent queue: over the ground, the mountains and the sky, but the
-        // light and its trail (Transparent and after) still drawn over it - it is what we follow.
-        Tags { "Queue"="Transparent-100" "RenderType"="Transparent" "IgnoreProjector"="True" }
+        // Over EVERYTHING in the world (4 Dec). It was drawn before the transparent queue, so the
+        // light and its trail stayed over it - but so did Earth's atmosphere (Transparent), which
+        // fills the screen on the way down, and after the cut the ground's sea of cloud, the light
+        // shafts and the dust: the cloud never covered the picture and the cut to the ground showed.
+        // The light still reads in thin cloud (it is seen through it) and fades as the cloud closes
+        // (EarthSummit_NEW's _lightShow). Under the optics labels (Overlay-1) and the HUD.
+        Tags { "Queue"="Overlay-10" "RenderType"="Transparent" "IgnoreProjector"="True" }
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
         ZTest Always
