@@ -1157,8 +1157,15 @@ public class LayerDive_NEW : MonoBehaviour
         _presence = Mathf.MoveTowards(presenceFrom, 1f, Time.deltaTime / ClusterFadeSeconds);
         _brighten = Mathf.MoveTowards(_brighten, brightenTo, Time.deltaTime / BrightenSeconds);
 
-        HideLight();
-        HideHalo();
+        // A dive still running owns the light: its emerge hands the cluster in (HandClusterIn)
+        // while its own light is fading out. Hidden here every frame, the first galaxy's
+        // nucleus went out between two frames at the start of the emerge instead of fading
+        // (the flash in the 2 Dec run-through). Between gates the light is this one's to hide.
+        if (!IsActive)
+        {
+            HideLight();
+            HideHalo();
+        }
         SetCrowd(dive, centre, CrowdAim(dive, centre, gate), 1f,
                  _presence * Mathf.Lerp(dive.ambientCrowd, dive.approachCrowd, _brighten), 0f);
     }
@@ -2590,6 +2597,12 @@ public class LayerDive_NEW : MonoBehaviour
         // A particle's glow can turn to another colour as the world inside it is uncovered.
         Color c = d.particleLightTo.a > 0f ? Color.Lerp(d.lightColor, d.particleLightTo, Mathf.Clamp01(turn)) : d.lightColor;
         _lightMaterial.SetColor(ColorId, new Color(c.r, c.g, c.b, intensity));
+        // Unfolding the first galaxy, the glow is its nucleus, at the very centre of the ring
+        // galaxy's disc, which is also at Transparent-10 (RingGalaxyVFX_NEW): two equally far,
+        // their order could change from frame to frame and the disc's dust blink over the glow.
+        // So that glow comes after the disc and before the ring's stars (2992). Others as the shader.
+        bool nucleus = d.direction == Direction.In && d.continuous && d.particle && d.unfold;
+        _lightMaterial.renderQueue = nucleus ? 2991 : -1;   // -1: the shader's own queue (2990)
         // Going through it: cleared from the middle out (particleBurst). Every light sets it.
         _lightMaterial.SetFloat(OpenId, Mathf.Clamp01(open));
 
